@@ -6,6 +6,7 @@ import { useEffect, useRef, useState } from 'react'
 import { supabase, roomChannel } from './supabaseClient.js'
 import { C, PhotosCtx, newId, squareJpeg, wireFromDataUrl, colorFor as colorForPlayers } from './ui/shared.js'
 import { Avatar, Die, Confetti, RoundMeter, RoundSplash } from './ui/components.jsx'
+import { playSound, announce, rolledPhrase, rollPhrase, useSoundsOn, setSoundsOn } from './ui/feedback.js'
 
 const APP_STORE_URL = 'https://apps.apple.com/us/app/rolligan/id6774974562'
 // Google Play (live 2026-11-07). Joiners are the free distribution channel:
@@ -267,6 +268,10 @@ function RoundRecap({ game, meId }) {
   const banked = game.players.filter((p) => (p.bankedThisRound ?? 0) > 0)
   const top = banked.sort((a, b) => (b.bankedThisRound ?? 0) - (a.bankedThisRound ?? 0))[0]
   const busted = !!game.roundBusted
+  useEffect(() => {   // FEAT-ROL-028/029
+    playSound(busted ? 'bust' : 'round')
+    announce(busted ? 'Bust! A 7 wiped the pot' : `Round ${game.round} cleared, everyone banked`)
+  }, []) // eslint-disable-line react-hooks/exhaustive-deps
   return (
     <div style={S.recapWrap}>
       <div className="recap-card" style={{ ...S.recapCard, borderColor: busted ? C.orange : C.mint }}>
@@ -322,13 +327,15 @@ function Keypad({ safe, onEnter, onDoubles }) {
       </div>
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, minmax(0, 1fr))', gap: 8 }}>
         {totals.map((n) => (
-          <button key={n} onClick={() => onEnter(n)} style={{ height: 44, borderRadius: 12, border: 'none',
+          <button key={n} onClick={() => onEnter(n)}
+            aria-label={n === 7 ? `Rolled 7, ${safe ? 'adds 70 to the pot' : 'busts the pot'}` : `Rolled ${n}`}
+            style={{ height: 44, borderRadius: 12, border: 'none',
             background: C.panel, fontWeight: 900, fontSize: 20, fontFamily: 'inherit',
             color: n === 7 ? (safe ? C.mint : C.orange) : C.ink }}>{n}</button>
         ))}
       </div>
       {!safe && (
-        <button onClick={onDoubles} style={{ height: 46, borderRadius: 999, border: 'none',
+        <button onClick={onDoubles} aria-label="Doubles, doubles the pot" style={{ height: 46, borderRadius: 999, border: 'none',
           background: C.mint, color: C.charcoal, fontWeight: 800, letterSpacing: 1.5, fontSize: 15,
           fontFamily: 'inherit' }}>DOUBLES ×2</button>
       )}
@@ -360,6 +367,33 @@ function LiveGame({ game, me, canBank, bank, roll, enterRoll, enterDoubles }) {
     // Buzz on each new roll (Android supports vibrate; iOS Safari ignores it).
     if (game.rollsThisRound > 0) navigator.vibrate?.(60)
   }, [game.round, game.rollsThisRound])
+
+  // FEAT-ROL-028/029: a sound + screen-reader line per roll, bank and turn.
+  // `seen` starts at the first snapshot, so joining mid-round is silent.
+  const soundsOn = useSoundsOn()
+  const seen = useRef(null)
+  useEffect(() => {
+    const prev = seen.current
+    const statuses = Object.fromEntries(game.players.map((p) => [p.id, p.status]))
+    seen.current = { round: game.round, rolls: game.rollsThisRound, roller: roller?.id ?? null,
+      safe: game.inSafePhase, statuses }
+    if (!prev || game.phase !== 'playing') return
+    const live = game.roundPhase !== 'roundOver' && !game.roundBusted
+    if (live && game.round === prev.round && game.rollsThisRound > prev.rolls) {
+      const a = game.diceA ?? 0, b = game.diceB ?? 0
+      playSound(!prev.safe && a > 0 && a === b ? 'doubles' : 'roll')
+      if (a > 0) announce(rollPhrase(a, b, game.diceMode === 'virtual'))
+      announce(`Pot ${game.pot}`)
+    }
+    const fresh = game.players.filter((p) => p.status === 'banked' && prev.statuses[p.id] === 'in')
+    if (fresh.length && game.round === prev.round) {
+      playSound('bank')
+      fresh.forEach((p) => announce(p.id === me?.id ? `You banked ${p.bankedThisRound ?? ''}` : `${p.name} banked ${p.bankedThisRound ?? ''}`))
+    }
+    if (live && roller && roller.id !== prev.roller) {
+      announce(roller.id === me?.id ? 'Your turn to roll' : `${roller.name} is up to roll`)
+    }
+  }) // every render: cheap, and it compares against the last snapshot it saw
 
   // During the first 3 rolls a 7 is the GOOD kind — it pays +70 instead of
   // busting. Celebrate it like the doubles moment. A 7 that didn't end the
@@ -450,6 +484,10 @@ function LiveGame({ game, me, canBank, bank, roll, enterRoll, enterDoubles }) {
       {/* Round — big and unmissable */}
       <RoundMeter round={game.round} total={game.totalRounds}>
         <span style={S.tracker}>{game.players.filter((p) => p.status === 'in').length} IN</span>
+        <button onClick={() => setSoundsOn(!soundsOn)} aria-pressed={soundsOn} aria-label="Sounds"
+          style={{ background: 'none', border: 'none', fontSize: 18, padding: '0 2px', cursor: 'pointer' }}>
+          {soundsOn ? '🔊' : '🔇'}
+        </button>
       </RoundMeter>
 
       <div style={{ ...S.banner,
@@ -482,14 +520,17 @@ function LiveGame({ game, me, canBank, bank, roll, enterRoll, enterDoubles }) {
       )}
 
       {virtual && (
-        <div style={S.diceRow}>
+        <div style={S.diceRow} role="img"
+          aria-label={game.rollsThisRound && game.diceA ? rolledPhrase(game.diceA, game.diceB) : 'No roll yet'}>
           <Die face={game.diceA ?? 1} body={C.orange} rollKey={`a-${rollKey}`} />
           <Die face={game.diceB ?? 1} body={C.mint} rollKey={`b-${rollKey}`} />
         </div>
       )}
 
-      <div style={S.potLabel}>POT THIS ROUND</div>
-      <div style={{ ...S.pot, fontSize: virtual ? 42 : 54 }}>{game.pot}</div>
+      <div role="group" aria-label={`Pot this round, ${game.pot}`}>
+        <div style={S.potLabel} aria-hidden="true">POT THIS ROUND</div>
+        <div style={{ ...S.pot, fontSize: virtual ? 42 : 54 }} aria-hidden="true">{game.pot}</div>
+      </div>
 
       <Leaderboard game={game} meId={me?.id} />
 
@@ -535,7 +576,9 @@ function Leaderboard({ game, meId }) {
         const isRoller = p.id === game.currentRollerId && p.status === 'in'
         const rollerColor = colorFor(game, p.id)
         return (
-          <div key={p.id} className={`lb-row ${isRoller ? 'lb-roller' : ''}`} style={{
+          <div key={p.id} className={`lb-row ${isRoller ? 'lb-roller' : ''}`} role="group"
+            aria-label={`${p.name}${isMe ? ' (you)' : ''}, rank ${rank + 1}, ${p.score} points, ${banked ? `banked ${p.bankedThisRound ?? ''} this round` : isRoller ? 'rolling' : active ? 'still in' : 'out this round'}`}
+            style={{
             position: 'absolute', left: 0, right: 0, top: 0, height: LB_ROW - 6,
             transform: `translateY(${rank * LB_ROW}px)`,
             opacity: active ? 1 : 0.45,
@@ -577,6 +620,10 @@ function Results({ game, meId }) {
   const top = sorted[0]?.score ?? 0
   const winners = sorted.filter((p) => p.score === top)
   const iWon = winners.some((p) => p.id === meId)
+  useEffect(() => {   // FEAT-ROL-028/029
+    playSound('win')
+    announce(`${winners.map((p) => p.name).join(' and ')} wins with ${top} points`)
+  }, []) // eslint-disable-line react-hooks/exhaustive-deps
   return (
     <div style={{ ...S.card, height: '100dvh', boxSizing: 'border-box',
       overflow: 'hidden', justifyContent: 'center', padding: '24px',

@@ -14,6 +14,7 @@ import { makeConfig, DiceMode, ScoreEntry, MAX_PLAYERS, MIN_ROUNDS, MAX_ROUNDS,
 import { makePlayer, RosterStore } from '../engine/Player.js'
 import { C, PhotosCtx, colorFor, squareJpeg, wireFromDataUrl } from '../ui/shared.js'
 import { Avatar, Die, Confetti, RoundMeter, RoundSplash } from '../ui/components.jsx'
+import { playSound, announce, rolledPhrase, rollPhrase, useSoundsOn, setSoundsOn } from '../ui/feedback.js'
 import { hostingAvailable, canStartGame, recordGameStarted, freeGamesLeft, isPro,
   refreshEntitlement } from '../billing/entitlement.js'
 import { useObservable } from './useObservable.js'
@@ -262,6 +263,34 @@ function Board({ game, host, onQuit }) {
   const [splash, setSplash] = useState(null) // null | 'good' | 'goodDoubles' | 'danger'
   const seq = useRef(game.sevenSplashSeq)
   const wasSafe = useRef(game.inSafePhase)
+  const soundsOn = useSoundsOn()
+  const bankedIds = () => game.players.filter((p) => game.hasBanked(p.id)).map((p) => p.id)
+  const prev = useRef({ round: game.roundNumber, rolls: game.rollsThisRound,
+    roller: game.currentRollerID, banked: bankedIds() })
+
+  // FEAT-ROL-028/029: a sound and a screen-reader line for every roll (keypad,
+  // virtual dice or a joiner's phone), each bank, and whose turn it is.
+  useEffect(() => game.subscribe(() => {
+    const p = prev.current
+    const playing = game.phase === GamePhase.playing && game.roundPhase !== RoundPhase.roundOver
+    if (playing && game.roundNumber === p.round && game.rollsThisRound > p.rolls) {
+      const doubles = game.rollsThisRound > game.config.safeRolls && game.dice.a === game.dice.b
+      playSound(doubles ? 'doubles' : 'roll')
+      announce(rollPhrase(game.dice.a, game.dice.b, game.config.diceMode === DiceMode.virtual))
+      announce(`Pot ${game.pot}`)
+    }
+    const banked = bankedIds()
+    const fresh = game.players.filter((x) => banked.includes(x.id) && !p.banked.includes(x.id))
+    if (fresh.length && game.roundNumber === p.round) {
+      playSound('bank')
+      fresh.forEach((x) => announce(`${x.name} banked ${game.bankedAmount(x.id)}`))
+    }
+    if (playing && game.currentRollerID && game.currentRollerID !== p.roller && game.currentRoller) {
+      announce(`${game.currentRoller.name} is up to roll`)
+    }
+    prev.current = { round: game.roundNumber, rolls: game.rollsThisRound,
+      roller: game.currentRollerID, banked }
+  }), [game]) // eslint-disable-line react-hooks/exhaustive-deps
 
   // Party moments, driven by engine notifications (an external store).
   useEffect(() => game.subscribe(() => {
@@ -343,19 +372,23 @@ function Board({ game, host, onQuit }) {
       )}
 
       {virtual && (
-        <div style={S.diceRow}>
+        <div style={S.diceRow} role="img"
+          aria-label={game.rollsThisRound ? rolledPhrase(game.dice.a, game.dice.b) : 'No roll yet'}>
           <Die face={game.dice.a} body={C.orange} rollKey={`a-${rollKey}`} />
           <Die face={game.dice.b} body={C.mint} rollKey={`b-${rollKey}`} />
         </div>
       )}
-      <div style={S.potLabel}>POT THIS ROUND</div>
-      <div style={{ ...S.pot, fontSize: virtual ? 44 : 54 }}>{game.pot}</div>
+      <div role="group" aria-label={`Pot this round, ${game.pot}`}>
+        <div style={S.potLabel} aria-hidden="true">POT THIS ROUND</div>
+        <div style={{ ...S.pot, fontSize: virtual ? 44 : 54 }} aria-hidden="true">{game.pot}</div>
+      </div>
 
       <PlayerRows game={game} />
 
       {virtual ? (
         <button className="rol-roll-btn" style={{ ...S.rollBtn, opacity: game.canRoll ? 1 : 0.4 }}
-          disabled={!game.canRoll} onClick={() => { navigator.vibrate?.(40); game.roll() }}>🎲 ROLL THE DICE</button>
+          disabled={!game.canRoll} onClick={() => { navigator.vibrate?.(40); game.roll() }}
+          aria-label={roller ? `Roll the dice for ${roller.name}` : 'Roll the dice'}>🎲 ROLL THE DICE</button>
       ) : (
         <Keypad safe={game.inSafePhase} enabled={game.canRoll}
           fallback={game.config.scoreEntry === ScoreEntry.eachRoller}
@@ -364,9 +397,11 @@ function Board({ game, host, onQuit }) {
       )}
 
       <div style={S.footer}>
-        <button style={{ ...S.footBtn, opacity: game.canUndo ? 1 : 0.35 }} disabled={!game.canUndo} onClick={() => game.undo()}>↶ Undo</button>
-        <button style={S.footBtn} onClick={() => setSheet('roster')}>👥 Players</button>
-        <button style={S.footBtn} onClick={() => setSheet('invite')}>🔗 Invite</button>
+        <button style={{ ...S.footBtn, opacity: game.canUndo ? 1 : 0.35 }} disabled={!game.canUndo} onClick={() => game.undo()} aria-label="Undo">↶ Undo</button>
+        <button style={S.footBtn} onClick={() => setSheet('roster')} aria-label="Players">👥 Players</button>
+        <button style={S.footBtn} onClick={() => setSheet('invite')} aria-label="Invite players">🔗 Invite</button>
+        <button style={S.footBtn} onClick={() => setSoundsOn(!soundsOn)} aria-pressed={soundsOn}
+          aria-label="Sounds">{soundsOn ? '🔊' : '🔇'} Sounds</button>
         <button style={{ ...S.footBtn, color: C.orange }} onClick={() => setSheet('quit')}>End</button>
       </div>
     </div>
@@ -385,7 +420,9 @@ function PlayerRows({ game }) {
         const color = colorFor(game.players, p.id)
         const canBank = game.bankingOpen && active
         return (
-          <div key={p.id} style={{ ...S.lbRow, opacity: active ? 1 : 0.5,
+          <div key={p.id} role="group"
+            aria-label={`${p.name}, rank ${idx + 1}, ${p.score} points, ${banked ? `banked ${game.bankedAmount(p.id)} this round` : isRoller ? 'rolling' : active ? 'still in' : 'out this round'}`}
+            style={{ ...S.lbRow, opacity: active ? 1 : 0.5,
             background: isRoller ? `${color}1f` : C.panelMuted, border: `1.5px solid ${isRoller ? color : 'transparent'}` }}>
             <span style={{ ...S.rank, background: idx === 0 ? C.orange : C.inkDim }}>{idx + 1}</span>
             <Avatar id={p.id} name={p.name} color={color} size={26} ring={isRoller ? color : null} />
@@ -394,7 +431,7 @@ function PlayerRows({ game }) {
             </span>
             <span style={{ marginLeft: 'auto', fontWeight: 800, minWidth: 40, textAlign: 'right', flex: 'none' }}>{p.score}</span>
             {canBank
-              ? <button style={S.bankBtn} onClick={() => game.bank([p.id])}>BANK {game.pot}</button>
+              ? <button style={S.bankBtn} onClick={() => game.bank([p.id])} aria-label={`Bank ${game.pot} for ${p.name}`}>BANK {game.pot}</button>
               : <span style={{ ...S.status, color: active ? C.mint : C.inkDim }}>
                   {banked ? `BANKED +${game.bankedAmount(p.id)}` : active ? 'IN' : 'OUT'}</span>}
           </div>
@@ -415,12 +452,13 @@ function Keypad({ safe, enabled, fallback, onEnter, onDoubles }) {
       </div>
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(6, minmax(0, 1fr))', gap: 6 }}>
         {totals.map((n) => (
-          <button key={n} onClick={() => onEnter(n)} style={{ height: 42, borderRadius: 11, border: 'none',
+          <button key={n} onClick={() => onEnter(n)}
+            aria-label={n === 7 ? `Rolled 7, ${safe ? 'adds 70 to the pot' : 'busts the pot'}` : `Rolled ${n}`} style={{ height: 42, borderRadius: 11, border: 'none',
             background: C.panel, fontWeight: 900, fontSize: 19, fontFamily: 'inherit', cursor: 'pointer',
             color: n === 7 ? (safe ? C.mint : C.orange) : C.ink }}>{n}</button>
         ))}
         {!safe && (
-          <button onClick={onDoubles} style={{ gridColumn: 'span 3', height: 42, borderRadius: 11, border: 'none',
+          <button onClick={onDoubles} aria-label="Doubles, doubles the pot" style={{ gridColumn: 'span 3', height: 42, borderRadius: 11, border: 'none',
             background: C.mint, color: C.charcoal, fontWeight: 800, letterSpacing: 1, fontSize: 13, fontFamily: 'inherit', cursor: 'pointer' }}>
             DOUBLES ×2</button>
         )}
@@ -461,6 +499,10 @@ function Splash({ kind }) {
 function Recap({ game }) {
   const s = game.roundSummary
   const top = s.bankers[0]
+  useEffect(() => {
+    playSound(s.busted ? 'bust' : 'round')
+    announce(s.busted ? 'Bust! A 7 wiped the pot' : `Round ${s.roundNumber} cleared, everyone banked`)
+  }, []) // eslint-disable-line react-hooks/exhaustive-deps
   return (
     <div style={S.recapWrap}>
       <div className="recap-card" style={{ ...S.recapCard, borderColor: s.busted ? C.orange : C.mint }}>
@@ -575,6 +617,10 @@ function Results({ game, host, onNewGame, onPlayAgain }) {
   const sorted = [...game.players].sort((a, b) => b.score - a.score)
   const top = sorted[0]?.score ?? 0
   const winners = sorted.filter((p) => p.score === top)
+  useEffect(() => {
+    playSound('win')
+    announce(`${winners.map((p) => p.name).join(' and ')} wins with ${top} points`)
+  }, []) // eslint-disable-line react-hooks/exhaustive-deps
   return (
     <div style={{ ...S.card, minHeight: '100dvh', justifyContent: 'center', padding: 24, overflow: 'hidden' }}>
       <Confetti extra={['🏆', '👑']} />
