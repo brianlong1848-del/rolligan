@@ -21,20 +21,22 @@ import { useObservable } from './useObservable.js'
 import { saveHostGame, loadHostGame, clearHostGame } from './hostSave.js'
 import Paywall from './Paywall.jsx'
 import { supabase } from '../supabaseClient.js'
+import { usePlayPrice } from '../billing/usePlayPrice.js'
+import { t, oncePrice } from '../i18n.js'
 
 export default function HostGame() {
   if (!hostingAvailable()) return <JoinOnly />
-  if (!supabase) return <Centered>Live games aren’t configured yet (missing Supabase env).</Centered>
+  if (!supabase) return <Centered>{t('Live games aren’t configured yet.')}</Centered>
   return <HostApp />
 }
 
 function JoinOnly() {
   return (
     <Centered>
-      <div style={S.eyebrow}>HOST A GAME</div>
-      <div style={{ color: C.ink, fontWeight: 700, fontSize: 18 }}>Hosting lives in the Rolligan app.</div>
-      <div>Get Rolligan on the App Store or Google Play to be the banker. Joining a friend’s game is free right here.</div>
-      <a href="/join" style={{ ...S.primary, display: 'inline-block', textDecoration: 'none', marginTop: 10 }}>JOIN A GAME →</a>
+      <div style={S.eyebrow}>{t('HOST A GAME')}</div>
+      <div style={{ color: C.ink, fontWeight: 700, fontSize: 18 }}>{t('Hosting lives in the Rolligan app.')}</div>
+      <div>{t('Get Rolligan on the App Store or Google Play to be the banker. Joining a friend’s game is free right here.')}</div>
+      <a href="/join" style={{ ...S.primary, display: 'inline-block', textDecoration: 'none', marginTop: 10 }}>{t('JOIN A GAME')} →</a>
     </Centered>
   )
 }
@@ -138,6 +140,7 @@ function Setup({ onStart, pro }) {
   const [scoreEntry, setScoreEntry] = useState(ScoreEntry.soleBanker)
   const left = pro ? null : freeGamesLeft()
   const resume = loadHostGame()
+  const price = usePlayPrice()
 
   const setName = (i, name) => setPlayers((ps) => ps.map((p, k) => (k === i ? { ...p, name } : p)))
   const remove = (i) => setPlayers((ps) => (ps.length > 1 ? ps.filter((_, k) => k !== i) : ps))
@@ -149,29 +152,29 @@ function Setup({ onStart, pro }) {
   const photoFor = (p) => photosById[p.id] ?? (photosById[p.id] === '' ? null : remembered[nameKey(p.name)])
 
   function start() {
-    const resolved = players.map((p, i) => ({ ...p, name: p.name.trim() || `Player ${i + 1}`, score: 0 }))
+    const resolved = players.map((p, i) => ({ ...p, name: p.name.trim() || t('Player {0}', i + 1), score: 0 }))
     onStart(makeConfig({ players: resolved, rounds, safeRolls, safeSevenBonus: bonus, diceMode, scoreEntry }), photosById)
   }
 
   return (
     <div style={S.card}>
-      <div style={S.eyebrow}>HOST A GAME</div>
+      <div style={S.eyebrow}>{t('HOST A GAME')}</div>
       <h1 style={S.wordmark}>Rolligan</h1>
       {resume && (
         <a href="/host?resume=1" style={{ ...S.secondary, textDecoration: 'none', textAlign: 'center', borderColor: C.mint, color: C.mint }}>
-          RESUME GAME · ROOM {resume.code}
+          {t('RESUME GAME · ROOM {0}', resume.code)}
         </a>
       )}
 
-      <div style={S.tracker}>PLAYERS ON THIS PHONE · {players.length}</div>
-      <div style={S.hint}>Just you is fine — everyone else joins by code on their own phone. Tap a circle to add a photo.</div>
+      <div style={S.tracker}>{t('PLAYERS ON THIS PHONE · {0}', players.length)}</div>
+      <div style={S.hint}>{t('Just you is fine — everyone else joins by code on their own phone. Tap a circle to add a photo.')}</div>
       <div style={{ display: 'grid', gap: 8 }}>
         {players.map((p, i) => {
           const photo = photoFor(p)
           return (
             <div key={p.id} style={{ display: 'grid', gap: 6 }}>
               <div style={S.row}>
-                <button type="button" style={S.avatarBtn} aria-label={photo ? 'Change photo' : 'Add a photo'}
+                <button type="button" style={S.avatarBtn} aria-label={photo ? t('Change photo') : t('Add a photo')}
                   aria-expanded={photoMenuFor === p.id}
                   onClick={() => setPhotoMenuFor((cur) => (cur === p.id ? null : p.id))}>
                   {photo
@@ -179,56 +182,57 @@ function Setup({ onStart, pro }) {
                     : <span style={{ ...S.circle, background: colorFor(players, p.id) }}>{(p.name.trim()[0] || `${i + 1}`).toUpperCase()}</span>}
                   <span aria-hidden="true" style={S.cameraBadge}>📷</span>
                 </button>
-                <input style={S.input} value={p.name} placeholder={`Player ${i + 1}`} maxLength={20}
+                <input style={S.input} value={p.name} placeholder={t('Player {0}', i + 1)} aria-label={t('Player {0}', i + 1)} maxLength={20}
                   onChange={(e) => setName(i, e.target.value)} />
                 <button style={{ ...S.iconBtn, opacity: players.length > 1 ? 1 : 0.3 }} disabled={players.length <= 1}
-                  onClick={() => remove(i)} aria-label="Remove player">✕</button>
+                  onClick={() => remove(i)} aria-label={t('Remove player')}>✕</button>
               </div>
               {photoMenuFor === p.id && (
                 <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, paddingLeft: 44 }}>
-                  <label style={S.photoBtn}>Take a photo
+                  <label style={S.photoBtn}>{t('Take a photo')}
                     <input type="file" accept="image/*" capture="user" style={{ display: 'none' }}
                       onChange={(e) => { pick(p.id, e.target.files?.[0]); e.target.value = '' }} />
                   </label>
-                  <label style={S.photoBtn}>Choose a photo
+                  <label style={S.photoBtn}>{t('Choose a photo')}
                     <input type="file" accept="image/*" style={{ display: 'none' }}
                       onChange={(e) => { pick(p.id, e.target.files?.[0]); e.target.value = '' }} />
                   </label>
                   {photo && <button type="button" style={{ ...S.photoBtn, border: 'none', color: C.inkDim }}
-                    onClick={() => { setPhotosById((m) => ({ ...m, [p.id]: '' })); setPhotoMenuFor(null) }}>Use initial</button>}
+                    onClick={() => { setPhotosById((m) => ({ ...m, [p.id]: '' })); setPhotoMenuFor(null) }}>{t('Use initial')}</button>}
                 </div>
               )}
             </div>
           )
         })}
       </div>
-      <button style={S.secondary} onClick={add} disabled={players.length >= MAX_PLAYERS}>+ Add a player</button>
+      <button style={S.secondary} onClick={add} disabled={players.length >= MAX_PLAYERS}>+ {t('Add a player')}</button>
 
-      <div style={S.tracker}>ROUNDS</div>
+      <div style={S.tracker}>{t('ROUNDS')}</div>
       <Segmented options={PRESET_ROUNDS.map((r) => [r, String(r)])} value={rounds} onChange={setRounds} />
-      <Stepper value={rounds} min={MIN_ROUNDS} max={MAX_ROUNDS} onChange={setRounds} label="rounds" />
+      <Stepper value={rounds} min={MIN_ROUNDS} max={MAX_ROUNDS} onChange={setRounds} label={t('rounds')} />
 
-      <div style={S.tracker}>DICE</div>
-      <Segmented options={[[DiceMode.physical, 'Real dice'], [DiceMode.virtual, 'Virtual dice']]} value={diceMode} onChange={setDiceMode} />
+      <div style={S.tracker}>{t('DICE')}</div>
+      <Segmented options={[[DiceMode.physical, t('Real dice')], [DiceMode.virtual, t('Virtual dice')]]} value={diceMode} onChange={setDiceMode} />
       {diceMode === DiceMode.physical ? (
         <>
-          <div style={S.hint}>Who types each roll’s total?</div>
-          <Segmented options={[[ScoreEntry.soleBanker, 'Just the banker'], [ScoreEntry.eachRoller, 'Each roller, own phone']]}
+          <div style={S.hint}>{t('Who types each roll’s total?')}</div>
+          <Segmented options={[[ScoreEntry.soleBanker, t('Just the banker')], [ScoreEntry.eachRoller, t('Each roller, own phone')]]}
             value={scoreEntry} onChange={setScoreEntry} />
         </>
-      ) : <div style={S.hint}>The app rolls — on this phone or the roller’s own.</div>}
+      ) : <div style={S.hint}>{t('The app rolls — on this phone or the roller’s own.')}</div>}
 
-      <div style={S.tracker}>HOUSE RULES</div>
-      <Stepper value={safeRolls} min={SAFE_ROLLS_RANGE[0]} max={SAFE_ROLLS_RANGE[1]} onChange={setSafeRolls} label="safe rolls" />
-      <div style={S.hint}>Bonus for a 7 during the safe rolls</div>
+      <div style={S.tracker}>{t('HOUSE RULES')}</div>
+      <Stepper value={safeRolls} min={SAFE_ROLLS_RANGE[0]} max={SAFE_ROLLS_RANGE[1]} onChange={setSafeRolls} label={t('safe rolls')} />
+      <div style={S.hint}>{t('Points a 7 adds during the safe rolls')}</div>
       <Segmented options={BONUS_PRESETS.map((b) => [b, `+${b}`])} value={bonus} onChange={setBonus} />
 
-      <button style={{ ...S.primary, marginTop: 10 }} onClick={start}>START GAME →</button>
+      <button style={{ ...S.primary, marginTop: 10 }} onClick={start}>{t('START GAME')} →</button>
       <div style={S.hint}>
-        {pro ? 'Unlocked ✓ · unlimited games'
-          : left > 0 ? `${left} of 3 free games left, then $2.99 once.` : 'Free games used — unlock Rolligan to keep hosting.'}
+        {pro ? t('Unlocked ✓ · unlimited games')
+          : left > 0 ? `${t('{0} of 3 free games left, then {1}', left, oncePrice(price))}.`
+          : t('Free games used · unlock Rolligan to keep hosting')}
       </div>
-      <a href="/play" style={{ ...S.hint, display: 'block', color: C.inkDim }}>← Back</a>
+      <a href="/play" style={{ ...S.hint, display: 'block', color: C.inkDim }}>← {t('Back')}</a>
     </div>
   )
 }
@@ -250,9 +254,9 @@ function Segmented({ options, value, onChange }) {
 function Stepper({ value, min, max, onChange, label }) {
   return (
     <div style={{ display: 'flex', alignItems: 'center', gap: 12, justifyContent: 'center' }}>
-      <button style={S.stepBtn} onClick={() => onChange(Math.max(min, value - 1))} disabled={value <= min}>−</button>
+      <button style={S.stepBtn} onClick={() => onChange(Math.max(min, value - 1))} disabled={value <= min} aria-label={t('Fewer {0}', label)}>−</button>
       <span style={{ fontWeight: 800, fontSize: 20, minWidth: 110, textAlign: 'center' }}>{value} {label}</span>
-      <button style={S.stepBtn} onClick={() => onChange(Math.min(max, value + 1))} disabled={value >= max}>+</button>
+      <button style={S.stepBtn} onClick={() => onChange(Math.min(max, value + 1))} disabled={value >= max} aria-label={t('More {0}', label)}>+</button>
     </div>
   )
 }
@@ -277,16 +281,16 @@ function Board({ game, host, onQuit }) {
       const doubles = game.rollsThisRound > game.config.safeRolls && game.dice.a === game.dice.b
       playSound(doubles ? 'doubles' : 'roll')
       announce(rollPhrase(game.dice.a, game.dice.b, game.config.diceMode === DiceMode.virtual))
-      announce(`Pot ${game.pot}`)
+      announce(t('Pot {0}', game.pot))
     }
     const banked = bankedIds()
     const fresh = game.players.filter((x) => banked.includes(x.id) && !p.banked.includes(x.id))
     if (fresh.length && game.roundNumber === p.round) {
       playSound('bank')
-      fresh.forEach((x) => announce(`${x.name} banked ${game.bankedAmount(x.id)}`))
+      fresh.forEach((x) => announce(t('{0} banked {1}', x.name, game.bankedAmount(x.id))))
     }
     if (playing && game.currentRollerID && game.currentRollerID !== p.roller && game.currentRoller) {
-      announce(`${game.currentRoller.name} is up to roll`)
+      announce(t('{0} is up to roll', game.currentRoller.name))
     }
     prev.current = { round: game.roundNumber, rolls: game.rollsThisRound,
       roller: game.currentRollerID, banked }
@@ -338,16 +342,16 @@ function Board({ game, host, onQuit }) {
       {sheet === 'invite' && <InviteSheet host={host} onClose={() => setSheet(null)} />}
       {sheet === 'roster' && <RosterSheet game={game} host={host} onClose={() => setSheet(null)} />}
       {sheet === 'quit' && (
-        <Sheet onClose={() => setSheet(null)} title="END THE GAME?">
-          <button style={S.primary} onClick={() => { setSheet(null); game.endGameEarly() }}>FINISH NOW · SHOW RESULTS</button>
-          <div style={S.hint}>Banked points count; the pot in play is forfeit.</div>
-          <button style={{ ...S.secondary, borderColor: C.orange, color: C.orange }} onClick={onQuit}>QUIT WITHOUT RESULTS</button>
-          <button style={S.linkBtn} onClick={() => setSheet(null)}>Keep playing</button>
+        <Sheet onClose={() => setSheet(null)} title={t('END THE GAME?')}>
+          <button style={S.primary} onClick={() => { setSheet(null); game.endGameEarly() }}>{t('FINISH NOW · SHOW RESULTS')}</button>
+          <div style={S.hint}>{t('Banked points count; the pot in play is forfeit.')}</div>
+          <button style={{ ...S.secondary, borderColor: C.orange, color: C.orange }} onClick={onQuit}>{t('QUIT WITHOUT RESULTS')}</button>
+          <button style={S.linkBtn} onClick={() => setSheet(null)}>{t('Keep playing')}</button>
         </Sheet>
       )}
 
       <RoundMeter round={game.roundNumber} total={game.totalRounds}>
-        <button onClick={() => setSheet('invite')} style={S.codeChip} aria-label="Invite players">
+        <button onClick={() => setSheet('invite')} style={S.codeChip} aria-label={t('Invite players, room {0}', host.code ?? '')}>
           <span style={{ width: 8, height: 8, borderRadius: 999, background: host.status === 'connected' ? C.mint : C.orange }} />
           {host.code ?? '····'}
         </button>
@@ -355,8 +359,8 @@ function Board({ game, host, onQuit }) {
 
       <div style={{ ...S.banner, background: game.inSafePhase ? 'rgba(78,205,196,0.12)' : 'rgba(255,107,53,0.12)',
         color: game.inSafePhase ? C.mint : C.orange }}>
-        {game.inSafePhase ? `SAFE · 7 = +${game.config.safeSevenBonus} · ${game.safeRollsRemaining} left` : 'DANGER · 7 BUSTS THE POT'}
-        <span style={{ marginLeft: 10, color: C.inkDim }}>{inCount} IN</span>
+        {game.inSafePhase ? `${t('SAFE · 7 = +{0}', game.config.safeSevenBonus)} ${t('· {0} left', game.safeRollsRemaining)}` : t('DANGER · 7 BUSTS THE POT')}
+        <span style={{ marginLeft: 10, color: C.inkDim }}>{t('{0} IN', inCount)}</span>
       </div>
 
       {roller && (
@@ -365,7 +369,7 @@ function Board({ game, host, onQuit }) {
           <span style={{ minWidth: 0 }}>
             <div style={{ fontSize: 19, fontWeight: 800, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{roller.name}</div>
             <div style={{ fontSize: 10, fontWeight: 800, letterSpacing: 1.5, color: rollerColor }}>
-              {virtual ? 'UP TO ROLL · THEIR PHONE OR YOURS' : game.config.scoreEntry === ScoreEntry.eachRoller ? 'ROLLS, THEN ENTERS ON THEIR PHONE' : 'UP TO ROLL'}
+              {virtual ? t('UP TO ROLL · THEIR PHONE OR YOURS') : game.config.scoreEntry === ScoreEntry.eachRoller ? t('ROLLS, THEN ENTERS ON THEIR PHONE') : t('UP TO ROLL')}
             </div>
           </span>
         </div>
@@ -373,13 +377,13 @@ function Board({ game, host, onQuit }) {
 
       {virtual && (
         <div style={S.diceRow} role="img"
-          aria-label={game.rollsThisRound ? rolledPhrase(game.dice.a, game.dice.b) : 'No roll yet'}>
+          aria-label={game.rollsThisRound ? rolledPhrase(game.dice.a, game.dice.b) : t('No roll yet')}>
           <Die face={game.dice.a} body={C.orange} rollKey={`a-${rollKey}`} />
           <Die face={game.dice.b} body={C.mint} rollKey={`b-${rollKey}`} />
         </div>
       )}
-      <div role="group" aria-label={`Pot this round, ${game.pot}`}>
-        <div style={S.potLabel} aria-hidden="true">POT THIS ROUND</div>
+      <div role="group" aria-label={`${t('Pot this round')}, ${game.pot}`}>
+        <div style={S.potLabel} aria-hidden="true">{t('POT THIS ROUND')}</div>
         <div style={{ ...S.pot, fontSize: virtual ? 44 : 54 }} aria-hidden="true">{game.pot}</div>
       </div>
 
@@ -388,7 +392,7 @@ function Board({ game, host, onQuit }) {
       {virtual ? (
         <button className="rol-roll-btn" style={{ ...S.rollBtn, opacity: game.canRoll ? 1 : 0.4 }}
           disabled={!game.canRoll} onClick={() => { navigator.vibrate?.(40); game.roll() }}
-          aria-label={roller ? `Roll the dice for ${roller.name}` : 'Roll the dice'}>🎲 ROLL THE DICE</button>
+          aria-label={roller ? t('Roll the dice for {0}', roller.name) : t('Roll the dice')}>🎲 {t('ROLL THE DICE')}</button>
       ) : (
         <Keypad safe={game.inSafePhase} enabled={game.canRoll}
           fallback={game.config.scoreEntry === ScoreEntry.eachRoller}
@@ -397,12 +401,12 @@ function Board({ game, host, onQuit }) {
       )}
 
       <div style={S.footer}>
-        <button style={{ ...S.footBtn, opacity: game.canUndo ? 1 : 0.35 }} disabled={!game.canUndo} onClick={() => game.undo()} aria-label="Undo">↶ Undo</button>
-        <button style={S.footBtn} onClick={() => setSheet('roster')} aria-label="Players">👥 Players</button>
-        <button style={S.footBtn} onClick={() => setSheet('invite')} aria-label="Invite players">🔗 Invite</button>
+        <button style={{ ...S.footBtn, opacity: game.canUndo ? 1 : 0.35 }} disabled={!game.canUndo} onClick={() => game.undo()} aria-label={t('Undo')}>↶ {t('Undo')}</button>
+        <button style={S.footBtn} onClick={() => setSheet('roster')} aria-label={t('Players')}>👥 {t('Players')}</button>
+        <button style={S.footBtn} onClick={() => setSheet('invite')} aria-label={t('Invite players')}>🔗 {t('Invite')}</button>
         <button style={S.footBtn} onClick={() => setSoundsOn(!soundsOn)} aria-pressed={soundsOn}
-          aria-label="Sounds">{soundsOn ? '🔊' : '🔇'} Sounds</button>
-        <button style={{ ...S.footBtn, color: C.orange }} onClick={() => setSheet('quit')}>End</button>
+          aria-label={t('Sounds')}>{soundsOn ? '🔊' : '🔇'} {t('Sounds')}</button>
+        <button style={{ ...S.footBtn, color: C.orange }} onClick={() => setSheet('quit')}>{t('End')}</button>
       </div>
     </div>
   )
@@ -421,7 +425,8 @@ function PlayerRows({ game }) {
         const canBank = game.bankingOpen && active
         return (
           <div key={p.id} role="group"
-            aria-label={`${p.name}, rank ${idx + 1}, ${p.score} points, ${banked ? `banked ${game.bankedAmount(p.id)} this round` : isRoller ? 'rolling' : active ? 'still in' : 'out this round'}`}
+            aria-label={t('{0}, rank {1}, {2} points, {3}', p.name, idx + 1, p.score,
+              banked ? t('banked {0} this round', game.bankedAmount(p.id)) : isRoller ? t('rolling') : active ? t('still in') : t('out this round'))}
             style={{ ...S.lbRow, opacity: active ? 1 : 0.5,
             background: isRoller ? `${color}1f` : C.panelMuted, border: `1.5px solid ${isRoller ? color : 'transparent'}` }}>
             <span style={{ ...S.rank, background: idx === 0 ? C.orange : C.inkDim }}>{idx + 1}</span>
@@ -431,9 +436,9 @@ function PlayerRows({ game }) {
             </span>
             <span style={{ marginLeft: 'auto', fontWeight: 800, minWidth: 40, textAlign: 'right', flex: 'none' }}>{p.score}</span>
             {canBank
-              ? <button style={S.bankBtn} onClick={() => game.bank([p.id])} aria-label={`Bank ${game.pot} for ${p.name}`}>BANK {game.pot}</button>
+              ? <button style={S.bankBtn} onClick={() => game.bank([p.id])} aria-label={t('Bank {0} for {1}', game.pot, p.name)}>{t('BANK')} {game.pot}</button>
               : <span style={{ ...S.status, color: active ? C.mint : C.inkDim }}>
-                  {banked ? `BANKED +${game.bankedAmount(p.id)}` : active ? 'IN' : 'OUT'}</span>}
+                  {banked ? t('BANKED +{0}', game.bankedAmount(p.id)) : active ? t('IN') : t('OUT')}</span>}
           </div>
         )
       })}
@@ -448,19 +453,19 @@ function Keypad({ safe, enabled, fallback, onEnter, onDoubles }) {
   return (
     <div style={{ display: 'grid', gap: 6, opacity: enabled ? 1 : 0.4, pointerEvents: enabled ? 'auto' : 'none' }}>
       <div style={{ ...S.tracker, textAlign: 'center' }}>
-        {fallback ? 'FALLBACK PAD · THE ROLLER ENTERS ON THEIR PHONE' : 'TAP THE TOTAL ROLLED'}
+        {fallback ? t('FALLBACK PAD · THE ROLLER ENTERS ON THEIR PHONE') : t('TAP THE TOTAL ROLLED')}
       </div>
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(6, minmax(0, 1fr))', gap: 6 }}>
         {totals.map((n) => (
           <button key={n} onClick={() => onEnter(n)}
-            aria-label={n === 7 ? `Rolled 7, ${safe ? 'adds 70 to the pot' : 'busts the pot'}` : `Rolled ${n}`} style={{ height: 42, borderRadius: 11, border: 'none',
+            aria-label={n === 7 ? `${t('Rolled {0}', 7)}, ${safe ? t('Adds 70 to the pot') : t('Busts the pot')}` : t('Rolled {0}', n)} style={{ height: 42, borderRadius: 11, border: 'none',
             background: C.panel, fontWeight: 900, fontSize: 19, fontFamily: 'inherit', cursor: 'pointer',
             color: n === 7 ? (safe ? C.mint : C.orange) : C.ink }}>{n}</button>
         ))}
         {!safe && (
-          <button onClick={onDoubles} aria-label="Doubles, doubles the pot" style={{ gridColumn: 'span 3', height: 42, borderRadius: 11, border: 'none',
+          <button onClick={onDoubles} aria-label={`${t('Doubles')}, ${t('Doubles the pot')}`} style={{ gridColumn: 'span 3', height: 42, borderRadius: 11, border: 'none',
             background: C.mint, color: C.charcoal, fontWeight: 800, letterSpacing: 1, fontSize: 13, fontFamily: 'inherit', cursor: 'pointer' }}>
-            DOUBLES ×2</button>
+            {t('DOUBLES  ×2')}</button>
         )}
       </div>
     </div>
@@ -474,20 +479,20 @@ function Splash({ kind }) {
       {kind === 'danger' ? (
         <div className="rol-danger-pop" style={S.dangerCard}>
           <div style={{ fontSize: 36 }}>🎲🎲</div>
-          <div style={{ fontSize: 22, fontWeight: 800, color: C.mint, letterSpacing: 1 }}>DOUBLES ARE LIVE</div>
-          <div style={{ fontSize: 13, fontWeight: 600 }}>doubles ×2 the pot · a 7 busts it</div>
-          <div style={{ fontSize: 11, fontWeight: 800, letterSpacing: 2, color: C.orange }}>BANK IS OPEN</div>
+          <div style={{ fontSize: 22, fontWeight: 800, color: C.mint, letterSpacing: 1 }}>{t('DOUBLES ARE LIVE')}</div>
+          <div style={{ fontSize: 13, fontWeight: 600 }}>{t('doubles ×2 the pot · a 7 busts it')}</div>
+          <div style={{ fontSize: 11, fontWeight: 800, letterSpacing: 2, color: C.orange }}>{t('BANK IS OPEN')}</div>
         </div>
       ) : (
         <div className="rol-danger-pop" style={mint}>
           <div style={{ fontSize: 38 }}>😇🎲</div>
-          <div style={{ fontSize: 24, fontWeight: 800, color: C.mint, letterSpacing: 1 }}>GOOD SEVEN!</div>
-          <div style={{ fontSize: 13, fontWeight: 600 }}>the one 7 that loves you back</div>
+          <div style={{ fontSize: 24, fontWeight: 800, color: C.mint, letterSpacing: 1 }}>{t('GOOD SEVEN!')}</div>
+          <div style={{ fontSize: 13, fontWeight: 600 }}>{t('the one 7 that loves you back')}</div>
           {kind === 'goodDoubles' && (
             <>
               <div style={{ height: 1, background: C.rule, margin: '10px 0 4px' }} />
-              <div style={{ fontSize: 20, fontWeight: 800, color: C.mint, letterSpacing: 1 }}>…AND DOUBLES ARE LIVE</div>
-              <div style={{ fontSize: 11, fontWeight: 800, letterSpacing: 2, color: C.orange }}>BANK IS OPEN</div>
+              <div style={{ fontSize: 20, fontWeight: 800, color: C.mint, letterSpacing: 1 }}>{t('…AND DOUBLES ARE LIVE')}</div>
+              <div style={{ fontSize: 11, fontWeight: 800, letterSpacing: 2, color: C.orange }}>{t('BANK IS OPEN')}</div>
             </>
           )}
         </div>
@@ -501,14 +506,14 @@ function Recap({ game }) {
   const top = s.bankers[0]
   useEffect(() => {
     playSound(s.busted ? 'bust' : 'round')
-    announce(s.busted ? 'Bust! A 7 wiped the pot' : `Round ${s.roundNumber} cleared, everyone banked`)
+    announce(s.busted ? t('Bust! A {0} wiped the pot', 7) : t('Round {0} cleared, everyone banked', s.roundNumber))
   }, []) // eslint-disable-line react-hooks/exhaustive-deps
   return (
     <div style={S.recapWrap}>
       <div className="recap-card" style={{ ...S.recapCard, borderColor: s.busted ? C.orange : C.mint }}>
-        <div style={S.tracker}>ROUND {s.roundNumber} DONE{s.isLastRound ? ' · THAT WAS THE LAST ONE' : ''}</div>
+        <div style={S.tracker}>{t('ROUND {0} DONE', s.roundNumber)}{s.isLastRound ? ` · ${t('THAT WAS THE LAST ONE')}` : ''}</div>
         <div style={{ fontSize: 22, fontWeight: 800, marginTop: 8, color: s.busted ? C.orange : C.mint }}>
-          {s.busted ? '💥 BUSTED — pot wiped' : '🏦 Everyone banked!'}
+          {s.busted ? t('💥 BUSTED — pot wiped') : t('🏦 Everyone banked!')}
         </div>
         {top && (
           <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 6, marginTop: 14 }}>
@@ -528,12 +533,12 @@ function Recap({ game }) {
           ))}
         </div>
         <div style={{ display: 'grid', gap: 8, marginTop: 14 }}>
-          <button style={S.primary} onClick={() => game.advanceRound()}>{s.isLastRound ? 'SHOW RESULTS →' : 'NEXT ROUND →'}</button>
+          <button style={S.primary} onClick={() => game.advanceRound()}>{s.isLastRound ? t('SEE RESULTS →') : t('NEXT ROUND →')}</button>
           {game.canRedoBustingSeven && (
             <button style={{ ...S.secondary, borderColor: C.orange, color: C.orange }} onClick={() => game.redoBustingSeven()}>
-              ↶ REDO THE 7 (mis-entered)</button>
+              ↶ {t('REDO THE 7')} ({t('mis-entered')})</button>
           )}
-          <div style={S.hint}>Next round starts on its own in a few seconds.</div>
+          <div style={S.hint}>{t('Next round starts on its own in a few seconds.')}</div>
         </div>
       </div>
     </div>
@@ -558,26 +563,26 @@ function InviteSheet({ host, onClose }) {
     try { await navigator.clipboard.writeText(url); setCopied(true); setTimeout(() => setCopied(false), 1500) } catch { /* no clipboard */ }
   }
   async function share() {
-    const text = `Join my Rolligan game — room code ${host.code}. iPhone opens the app, Android plays in the browser.`
-    if (navigator.share) { try { await navigator.share({ title: 'Join my Rolligan game', text, url }) } catch { /* cancelled */ } }
+    const text = t('Join my Rolligan game — room code {0}. Works on iPhone (opens the app) and Android (plays in your browser).', host.code)
+    if (navigator.share) { try { await navigator.share({ title: t('Join my Rolligan game'), text, url }) } catch { /* cancelled */ } }
     else copy()
   }
   return (
-    <Sheet title="INVITE PLAYERS" onClose={onClose}>
+    <Sheet title={t('INVITE PLAYERS')} onClose={onClose}>
       <div style={{ textAlign: 'center' }}>
-        <div style={S.tracker}>ROOM CODE</div>
+        <div style={S.tracker}>{t('ROOM CODE')}</div>
         <div style={{ fontSize: 64, fontWeight: 900, letterSpacing: 8, color: C.orange, lineHeight: 1.1 }}>{host.code}</div>
         <div style={{ fontSize: 12, color: host.status === 'connected' ? C.mint : C.orange, fontWeight: 700 }}>
-          {host.status === 'connected' ? '● LIVE' : host.status === 'connecting' ? '○ CONNECTING…' : '○ RECONNECTING…'}
+          {host.status === 'connected' ? `● ${t('LIVE')}` : host.status === 'connecting' ? `○ ${t('CONNECTING…')}` : `○ ${t('RECONNECTING…')}`}
         </div>
       </div>
       <div style={{ ...S.hint, textAlign: 'center' }}>
-        <b style={{ color: C.ink }}>iPhone:</b> open Rolligan → Join a game.<br />
-        <b style={{ color: C.ink }}>Android / no app:</b> rolligan.com/join in any browser.<br />Then enter this code.
+        <b style={{ color: C.ink }}>iPhone:</b> {t('open Rolligan → Join a game.')}<br />
+        <b style={{ color: C.ink }}>{t('Android / no app:')}</b> {t('rolligan.com/join in any browser.')}<br />{t('Then enter this code.')}
       </div>
-      <button style={S.primary} onClick={share}>SHARE INVITE</button>
-      <button style={S.secondary} onClick={copy}>{copied ? 'LINK COPIED ✓' : 'COPY LINK'}</button>
-      <button style={S.linkBtn} onClick={onClose}>Done</button>
+      <button style={S.primary} onClick={share}>{t('SHARE INVITE')}</button>
+      <button style={S.secondary} onClick={copy}>{copied ? t('LINK COPIED ✓') : t('COPY LINK')}</button>
+      <button style={S.linkBtn} onClick={onClose}>{t('Done')}</button>
     </Sheet>
   )
 }
@@ -585,7 +590,7 @@ function InviteSheet({ host, onClose }) {
 function RosterSheet({ game, host, onClose }) {
   const [name, setName] = useState('')
   return (
-    <Sheet title="PLAYERS" onClose={onClose}>
+    <Sheet title={t('PLAYERS')} onClose={onClose}>
       <div style={{ display: 'grid', gap: 6, maxHeight: '45dvh', overflowY: 'auto' }}>
         {game.players.map((p) => (
           <div key={p.id} style={{ ...S.lbRow, background: C.panelMuted }}>
@@ -593,21 +598,21 @@ function RosterSheet({ game, host, onClose }) {
             <span style={{ fontWeight: 600, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{p.name}</span>
             <span style={{ marginLeft: 'auto', fontWeight: 800 }}>{p.score}</span>
             {host.avatarDataUrl(p.id) && (
-              <button style={S.iconBtn} title="Hide photo for everyone" onClick={() => host.setAvatar(p.id, '')}>📷✕</button>
+              <button style={S.iconBtn} title={t('Hide photo for everyone')} aria-label={t('Hide photo for everyone')} onClick={() => host.setAvatar(p.id, '')}>📷✕</button>
             )}
             <button style={{ ...S.iconBtn, opacity: game.players.length > 1 ? 1 : 0.3 }} disabled={game.players.length <= 1}
-              onClick={() => game.removePlayer(p.id)} aria-label={`Remove ${p.name}`}>✕</button>
+              onClick={() => game.removePlayer(p.id)} aria-label={t('Remove {0}', p.name)}>✕</button>
           </div>
         ))}
       </div>
       <div style={{ display: 'flex', gap: 8 }}>
-        <input style={{ ...S.input, flex: 1 }} value={name} placeholder="Add a player on this phone" maxLength={20}
+        <input style={{ ...S.input, flex: 1 }} value={name} placeholder={t('Add a player on this phone')} aria-label={t('Add a player on this phone')} maxLength={20}
           onChange={(e) => setName(e.target.value)} />
         <button style={{ ...S.secondary, padding: '0 16px' }} disabled={game.players.length >= MAX_PLAYERS}
-          onClick={() => { if (game.addPlayer(name)) setName('') }}>Add</button>
+          onClick={() => { if (game.addPlayer(name)) setName('') }}>{t('Add')}</button>
       </div>
-      <div style={S.hint}>Others join themselves with the room code.</div>
-      <button style={S.linkBtn} onClick={onClose}>Done</button>
+      <div style={S.hint}>{t('Others join themselves with the room code.')}</div>
+      <button style={S.linkBtn} onClick={onClose}>{t('Done')}</button>
     </Sheet>
   )
 }
@@ -619,7 +624,8 @@ function Results({ game, host, onNewGame, onPlayAgain }) {
   const winners = sorted.filter((p) => p.score === top)
   useEffect(() => {
     playSound('win')
-    announce(`${winners.map((p) => p.name).join(' and ')} wins with ${top} points`)
+    announce(t(winners.length > 1 ? '{0} win with {1} points' : '{0} wins with {1} points',
+      winners.map((p) => p.name).join(t(' and ')), top))
   }, []) // eslint-disable-line react-hooks/exhaustive-deps
   return (
     <div style={{ ...S.card, minHeight: '100dvh', justifyContent: 'center', padding: 24, overflow: 'hidden' }}>
@@ -634,9 +640,9 @@ function Results({ game, host, onNewGame, onPlayAgain }) {
           ))}
         </span>
       </div>
-      <div style={{ ...S.eyebrow, fontSize: 12 }}>{winners.length > 1 ? 'WINNERS' : 'WINNER'}</div>
+      <div style={{ ...S.eyebrow, fontSize: 12 }}>{winners.length > 1 ? t('WINNERS') : t('WINNER')}</div>
       <h1 className="win-name" style={{ ...S.wordmark, fontSize: 42, margin: '2px 0 0' }}>{winners.map((p) => p.name).join(' & ')}</h1>
-      <div style={{ color: C.mint, textAlign: 'center', fontWeight: 700 }}>with {top} points · biggest pot {game.biggestPot}</div>
+      <div style={{ color: C.mint, textAlign: 'center', fontWeight: 700 }}>{t('with {0} points', top)} · {t('biggest pot {0}', game.biggestPot)}</div>
       <div style={{ display: 'grid', gap: 6, marginTop: 8, maxHeight: '36dvh', overflowY: 'auto' }}>
         {sorted.map((p, idx) => (
           <div key={p.id} className="recap-row" style={{ ...S.recapRow, animationDelay: `${0.5 + idx * 0.09}s`,
@@ -649,9 +655,9 @@ function Results({ game, host, onNewGame, onPlayAgain }) {
         ))}
       </div>
       <div style={{ display: 'grid', gap: 8, marginTop: 12 }}>
-        <button style={S.primary} onClick={onPlayAgain}>PLAY AGAIN · SAME TABLE</button>
-        <button style={S.secondary} onClick={onNewGame}>NEW GAME</button>
-        <div style={S.hint}>Room {host.code} stays open until you leave this screen.</div>
+        <button style={S.primary} onClick={onPlayAgain}>{t('PLAY AGAIN · SAME TABLE')}</button>
+        <button style={S.secondary} onClick={onNewGame}>{t('NEW GAME')}</button>
+        <div style={S.hint}>{t('Room {0} stays open until you leave this screen.', host.code)}</div>
       </div>
     </div>
   )
@@ -708,9 +714,10 @@ const S = {
   status: { fontSize: 11, fontWeight: 800, flex: 'none', minWidth: 64, textAlign: 'right' },
   rollBtn: { background: C.orange, color: C.charcoal, border: 'none', flex: 'none', borderRadius: 999, padding: '14px',
     fontSize: 16, fontWeight: 800, letterSpacing: 0.8, cursor: 'pointer', boxShadow: '0 0 24px rgba(255,107,53,0.45)', fontFamily: 'inherit' },
-  footer: { display: 'flex', gap: 6, justifyContent: 'space-between', flex: 'none' },
-  footBtn: { background: C.panel, color: C.ink, border: 'none', borderRadius: 999, padding: '9px 10px', fontWeight: 700,
-    fontSize: 12, cursor: 'pointer', fontFamily: 'inherit', flex: 1 },
+  // Five buttons share 328 px at 360 wide; German and Spanish labels need them sized to content.
+  footer: { display: 'flex', gap: 4, justifyContent: 'space-between', flex: 'none' },
+  footBtn: { background: C.panel, color: C.ink, border: 'none', borderRadius: 999, padding: '9px 6px', fontWeight: 700,
+    fontSize: 11, cursor: 'pointer', fontFamily: 'inherit', flex: '1 1 auto', minWidth: 0 },
   dangerWrap: { position: 'fixed', inset: 0, zIndex: 70, display: 'flex', alignItems: 'center', justifyContent: 'center', pointerEvents: 'none' },
   dangerCard: { background: 'rgba(26,26,32,0.97)', border: `2px solid ${C.orange}`, borderRadius: 18, padding: '20px 30px',
     textAlign: 'center', display: 'grid', gap: 4, boxShadow: '0 0 40px rgba(255,107,53,0.45)' },

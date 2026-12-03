@@ -1,5 +1,6 @@
 import { useContext, useState } from 'react'
 import { C, PhotosCtx, PIP_GRID, shade } from './shared.js'
+import { t } from '../i18n.js'
 
 /** A player's circle: photo if we have one, otherwise their initial. */
 export function Avatar({ id, name, color, size = 30, ring, ringWidth = 2 }) {
@@ -75,14 +76,14 @@ export function RoundPips({ round, total, height = 5 }) {
 export function RoundMeter({ round, total, children }) {
   const last = total > 0 && round >= total
   return (
-    <div role="status" aria-label={`Round ${round} of ${total}`} style={{ background: C.panel, borderRadius: 14,
+    <div role="status" aria-label={t('Round {0} of {1}', round, total)} style={{ background: C.panel, borderRadius: 14,
       padding: '8px 12px 10px', border: `1.5px solid ${last ? C.orange : C.rule}`, display: 'flex', flexDirection: 'column', gap: 7 }}>
       <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
         <span style={{ fontSize: 11, fontWeight: 800, letterSpacing: 1.8, color: last ? C.orange : C.inkDim }}>
-          {last ? 'FINAL ROUND' : 'ROUND'}</span>
+          {last ? t('FINAL ROUND') : t('ROUND')}</span>
         <span key={round} className="rol-round-num" style={{ fontSize: 30, fontWeight: 900, lineHeight: 1,
           color: C.orange, letterSpacing: -0.5 }}>{round}</span>
-        <span style={{ fontSize: 15, fontWeight: 700, color: C.inkDim }}>of {total}</span>
+        <span style={{ fontSize: 15, fontWeight: 700, color: C.inkDim }}>{t('of {0}', total)}</span>
         <span style={{ marginLeft: 'auto', display: 'inline-flex', alignItems: 'center', gap: 8 }}>{children}</span>
       </div>
       <RoundPips round={round} total={total} />
@@ -102,12 +103,12 @@ export function RoundSplash({ round, total }) {
         boxShadow: `0 0 40px ${last ? 'rgba(78,205,196,0.45)' : 'rgba(255,107,53,0.4)'}` }}>
         {last && <div style={{ fontSize: 40 }}>🏁</div>}
         <div style={{ fontSize: 12, fontWeight: 800, letterSpacing: 2.4, color: last ? C.orange : C.inkDim }}>
-          {last ? 'FINAL ROUND' : 'ROUND'}</div>
+          {last ? t('FINAL ROUND') : t('ROUND')}</div>
         <div style={{ fontSize: 64, fontWeight: 900, lineHeight: 1, color: C.orange, margin: '2px 0' }}>{round}</div>
-        <div style={{ fontSize: 14, fontWeight: 700, color: C.inkDim, marginBottom: 10 }}>of {total}</div>
+        <div style={{ fontSize: 14, fontWeight: 700, color: C.inkDim, marginBottom: 10 }}>{t('of {0}', total)}</div>
         <RoundPips round={round} total={total} height={6} />
         <div style={{ fontSize: 13, fontWeight: 600, marginTop: 10 }}>
-          {last ? 'last chance — make it count' : round === 1 ? "let's roll" : `${total - round} more after this`}</div>
+          {last ? t('last chance — make it count') : round === 1 ? t("let's roll") : t('{0} more after this', total - round)}</div>
       </div>
     </div>
   )

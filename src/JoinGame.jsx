@@ -7,6 +7,7 @@ import { supabase, roomChannel } from './supabaseClient.js'
 import { C, PhotosCtx, newId, squareJpeg, wireFromDataUrl, colorFor as colorForPlayers } from './ui/shared.js'
 import { Avatar, Die, Confetti, RoundMeter, RoundSplash } from './ui/components.jsx'
 import { playSound, announce, rolledPhrase, rollPhrase, useSoundsOn, setSoundsOn } from './ui/feedback.js'
+import { t, oncePrice } from './i18n.js'
 
 const APP_STORE_URL = 'https://apps.apple.com/us/app/rolligan/id6774974562'
 // Google Play (live 2026-11-07). Joiners are the free distribution channel:
@@ -44,20 +45,20 @@ function IosGetApp({ code }) {
   return (
     <div style={S.root}>
       <div style={{ ...S.card, justifyContent: 'center', minHeight: '100dvh', boxSizing: 'border-box' }}>
-        <div style={S.eyebrow}>PLAY ON IPHONE</div>
+        <div style={S.eyebrow}>{t('PLAY ON IPHONE')}</div>
         <h1 style={S.wordmark}>Rolligan</h1>
         <div style={{ textAlign: 'center', color: C.ink, fontSize: 17, fontWeight: 600 }}>
-          Rolligan plays in the app on iPhone.
+          {t('Rolligan plays in the app on iPhone.')}
         </div>
         {code && (
           <div style={{ textAlign: 'center', color: C.inkDim, fontSize: 15, marginTop: 2 }}>
-            Game code <span style={{ color: C.mint, fontWeight: 800, letterSpacing: 3 }}>{code}</span>
+            {t('Game code')} <span style={{ color: C.mint, fontWeight: 800, letterSpacing: 3 }}>{code}</span>
           </div>
         )}
         <a href={APP_STORE_URL} style={{ ...S.primary, display: 'block', textAlign: 'center', textDecoration: 'none' }}>
-          GET ROLLIGAN — APP STORE →
+          {t('GET ROLLIGAN — APP STORE')} →
         </a>
-        <div style={S.hint}>Taking you to the App Store… already have Rolligan? Tap <b>Open</b> there.</div>
+        <div style={S.hint}>{t('Taking you to the App Store… already have Rolligan? Tap “Open” there.')}</div>
       </div>
     </div>
   )
@@ -99,7 +100,7 @@ function JoinGameWeb() {
     const cleanCode = code.trim().toUpperCase()
     const cleanName = name.trim()
     if (cleanCode.length < 4 || !cleanName) return
-    if (!supabase) { setError('Live games aren’t configured yet.'); setStage('error'); return }
+    if (!supabase) { setError(t('Live games aren’t configured yet.')); setStage('error'); return }
     localStorage.setItem('rolligan:name', cleanName)
     localStorage.setItem('rolligan:pid', playerId.current)
 
@@ -148,7 +149,7 @@ function JoinGameWeb() {
         clearTimeout(joinTimer.current)
         joinTimer.current = setTimeout(() => {
           if (!seated.current) {
-            setError(`No live game found for code ${cleanCode}, or it’s already full. Double-check the code with the banker.`)
+            setError(t('No live game found for code {0}, or it’s already full. Double-check the code with the banker.', cleanCode))
             setStage('error')
           }
         }, 8000)
@@ -158,7 +159,7 @@ function JoinGameWeb() {
         // the SUBSCRIBED branch above re-seats us. Only a join that never
         // worked in the first place should error out.
         if (!seated.current) {
-          setError('Couldn’t reach the game. Check the code and try again.')
+          setError(t('Couldn’t reach the game. Check the code and try again.'))
           setStage('error')
         }
       }
@@ -197,14 +198,14 @@ function JoinGameWeb() {
     <PhotosCtx.Provider value={photos}>
     <div style={S.root}>
       {stage === 'enter' && <EnterCard {...{ code, setCode, name, setName, join, myPhoto, setMyPhoto }} />}
-      {stage === 'connecting' && <Centered>Joining {code}…</Centered>}
+      {stage === 'connecting' && <Centered>{t('Joining {0}…', code)}</Centered>}
       {stage === 'error' && (
         <Centered>
           <div style={{ color: C.orange, marginBottom: 12 }}>{error}</div>
-          <button style={S.secondary} onClick={() => setStage('enter')}>Back</button>
+          <button style={S.secondary} onClick={() => setStage('enter')}>{t('Back')}</button>
         </Centered>
       )}
-      {stage === 'ended' && <Centered>The banker ended the game. 👋</Centered>}
+      {stage === 'ended' && <Centered>{t('The banker ended the game.')} 👋</Centered>}
       {stage === 'live' && game && (
         game.phase === 'finished'
           ? <Results game={game} meId={playerId.current} />
@@ -225,37 +226,37 @@ function EnterCard({ code, setCode, name, setName, join, myPhoto, setMyPhoto }) 
   }
   return (
     <div style={S.card}>
-      <div style={S.eyebrow}>JOIN A GAME</div>
+      <div style={S.eyebrow}>{t('JOIN A GAME')}</div>
       <h1 style={S.wordmark}>Rolligan</h1>
       <div style={{ display: 'flex', alignItems: 'center', gap: 12, justifyContent: 'center' }}>
         {myPhoto
-          ? <img src={myPhoto} alt="Your photo" style={{ width: 64, height: 64, borderRadius: 999,
+          ? <img src={myPhoto} alt={t('Your photo')} style={{ width: 64, height: 64, borderRadius: 999,
               objectFit: 'cover', boxShadow: `0 0 0 2px ${C.orange}` }} />
           : <span aria-hidden="true" style={{ width: 64, height: 64, borderRadius: 999, flex: 'none',
               display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
               border: `2px dashed ${C.orange}`, color: C.orange, fontSize: 28, fontWeight: 800 }}>+</span>}
         <div style={{ display: 'grid', gap: 6 }}>
-          <label style={S.photoBtn}>Take a photo
+          <label style={S.photoBtn}>{t('Take a photo')}
             <input type="file" accept="image/*" capture="user" onChange={pick} style={{ display: 'none' }} />
           </label>
-          <label style={S.photoBtn}>Choose a photo
+          <label style={S.photoBtn}>{t('Choose a photo')}
             <input type="file" accept="image/*" onChange={pick} style={{ display: 'none' }} />
           </label>
           {myPhoto && <button style={{ ...S.photoBtn, border: 'none', color: C.inkDim }}
-            onClick={() => setMyPhoto('')}>Use my initial</button>}
+            onClick={() => setMyPhoto('')}>{t('Use my initial')}</button>}
         </div>
       </div>
-      <input style={S.input} value={code} placeholder="ROOM CODE"
+      <input style={S.input} value={code} placeholder={t('ROOM CODE')} aria-label={t('Room code')}
         maxLength={4} autoCapitalize="characters"
         onChange={(e) => setCode(e.target.value.toUpperCase().replace(/[^A-Z]/g, ''))} />
-      <input style={S.input} value={name} placeholder="Your name" maxLength={20}
+      <input style={S.input} value={name} placeholder={t('Your name')} aria-label={t('Your name')} maxLength={20}
         onChange={(e) => setName(e.target.value)} />
       <button style={{ ...S.primary, opacity: code.length >= 4 && name.trim() ? 1 : 0.4 }}
         disabled={code.length < 4 || !name.trim()} onClick={join}>
-        JOIN GAME →
+        {t('JOIN GAME')} →
       </button>
-      <div style={S.hint}>Get the code from whoever’s holding the dice.</div>
-      <div style={{ ...S.hint, fontSize: 12 }}>Your photo is optional. It stays in this browser and is only shown to the players in your game.</div>
+      <div style={S.hint}>{t('Get the code from whoever’s holding the dice.')}</div>
+      <div style={{ ...S.hint, fontSize: 12 }}>{t('Your photo is optional. It stays in this browser and is only shown to the players in your game.')}</div>
     </div>
   )
 }
@@ -270,14 +271,14 @@ function RoundRecap({ game, meId }) {
   const busted = !!game.roundBusted
   useEffect(() => {   // FEAT-ROL-028/029
     playSound(busted ? 'bust' : 'round')
-    announce(busted ? 'Bust! A 7 wiped the pot' : `Round ${game.round} cleared, everyone banked`)
+    announce(busted ? t('Bust! A {0} wiped the pot', 7) : t('Round {0} cleared, everyone banked', game.round))
   }, []) // eslint-disable-line react-hooks/exhaustive-deps
   return (
     <div style={S.recapWrap}>
       <div className="recap-card" style={{ ...S.recapCard, borderColor: busted ? C.orange : C.mint }}>
-        <div style={S.tracker}>ROUND {game.round} DONE</div>
+        <div style={S.tracker}>{t('ROUND {0} DONE', game.round)}</div>
         <div style={{ ...S.recapHead, color: busted ? C.orange : C.mint }}>
-          {busted ? '💥 BUSTED — pot wiped' : '🏦 Everyone banked!'}
+          {busted ? t('💥 BUSTED — pot wiped') : t('🏦 Everyone banked!')}
         </div>
         {top && (
           <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 6, marginTop: 14 }}>
@@ -299,7 +300,7 @@ function RoundRecap({ game, meId }) {
             }}>
               <span style={{ ...S.recapRank, background: idx === 0 ? C.orange : C.inkDim }}>{idx + 1}</span>
               <span style={{ fontWeight: p.id === meId ? 800 : 600, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                {p.name}{p.id === meId ? ' (you)' : ''}
+                {p.id === meId ? t('{0} (you)', p.name) : p.name}
               </span>
               <span style={{ marginLeft: 'auto', fontWeight: 800,
                 color: (p.bankedThisRound ?? 0) > 0 ? C.mint : C.inkDim }}>
@@ -309,7 +310,7 @@ function RoundRecap({ game, meId }) {
             </div>
           ))}
         </div>
-        <div style={{ color: C.inkDim, fontSize: 12, marginTop: 12 }}>Next round starting…</div>
+        <div style={{ color: C.inkDim, fontSize: 12, marginTop: 12 }}>{t('Next round starting…')}</div>
       </div>
     </div>
   )
@@ -323,21 +324,21 @@ function Keypad({ safe, onEnter, onDoubles }) {
   return (
     <div style={{ display: 'grid', gap: 8 }}>
       <div style={{ ...S.tracker, textAlign: 'center' }}>
-        {safe ? 'YOUR ROLL — TAP THE TOTAL' : 'YOUR ROLL — TAP THE TOTAL · OR DOUBLES'}
+        {safe ? t('YOUR ROLL — TAP THE TOTAL') : t('YOUR ROLL — TAP THE TOTAL · OR DOUBLES')}
       </div>
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, minmax(0, 1fr))', gap: 8 }}>
         {totals.map((n) => (
           <button key={n} onClick={() => onEnter(n)}
-            aria-label={n === 7 ? `Rolled 7, ${safe ? 'adds 70 to the pot' : 'busts the pot'}` : `Rolled ${n}`}
+            aria-label={n === 7 ? `${t('Rolled {0}', 7)}, ${safe ? t('Adds 70 to the pot') : t('Busts the pot')}` : t('Rolled {0}', n)}
             style={{ height: 44, borderRadius: 12, border: 'none',
             background: C.panel, fontWeight: 900, fontSize: 20, fontFamily: 'inherit',
             color: n === 7 ? (safe ? C.mint : C.orange) : C.ink }}>{n}</button>
         ))}
       </div>
       {!safe && (
-        <button onClick={onDoubles} aria-label="Doubles, doubles the pot" style={{ height: 46, borderRadius: 999, border: 'none',
+        <button onClick={onDoubles} aria-label={`${t('Doubles')}, ${t('Doubles the pot')}`} style={{ height: 46, borderRadius: 999, border: 'none',
           background: C.mint, color: C.charcoal, fontWeight: 800, letterSpacing: 1.5, fontSize: 15,
-          fontFamily: 'inherit' }}>DOUBLES ×2</button>
+          fontFamily: 'inherit' }}>{t('DOUBLES  ×2')}</button>
       )}
     </div>
   )
@@ -383,15 +384,15 @@ function LiveGame({ game, me, canBank, bank, roll, enterRoll, enterDoubles }) {
       const a = game.diceA ?? 0, b = game.diceB ?? 0
       playSound(!prev.safe && a > 0 && a === b ? 'doubles' : 'roll')
       if (a > 0) announce(rollPhrase(a, b, game.diceMode === 'virtual'))
-      announce(`Pot ${game.pot}`)
+      announce(t('Pot {0}', game.pot))
     }
     const fresh = game.players.filter((p) => p.status === 'banked' && prev.statuses[p.id] === 'in')
     if (fresh.length && game.round === prev.round) {
       playSound('bank')
-      fresh.forEach((p) => announce(p.id === me?.id ? `You banked ${p.bankedThisRound ?? ''}` : `${p.name} banked ${p.bankedThisRound ?? ''}`))
+      fresh.forEach((p) => announce(p.id === me?.id ? t('You banked {0}', p.bankedThisRound ?? '') : t('{0} banked {1}', p.name, p.bankedThisRound ?? '')))
     }
     if (live && roller && roller.id !== prev.roller) {
-      announce(roller.id === me?.id ? 'Your turn to roll' : `${roller.name} is up to roll`)
+      announce(roller.id === me?.id ? t('Your turn to roll') : t('{0} is up to roll', roller.name))
     }
   }) // every render: cheap, and it compares against the last snapshot it saw
 
@@ -453,9 +454,9 @@ function LiveGame({ game, me, canBank, bank, roll, enterRoll, enterDoubles }) {
         <div style={S.dangerWrap}>
           <div className="rol-danger-pop" style={S.dangerCard}>
             <div style={{ fontSize: 36 }}>🎲🎲</div>
-            <div style={{ fontSize: 22, fontWeight: 800, color: C.mint, letterSpacing: 1 }}>DOUBLES ARE LIVE</div>
-            <div style={{ fontSize: 13, fontWeight: 600, color: C.ink }}>doubles ×2 the pot · a 7 busts it</div>
-            <div style={{ fontSize: 11, fontWeight: 800, letterSpacing: 2, color: C.orange, marginTop: 2 }}>BANK IS OPEN</div>
+            <div style={{ fontSize: 22, fontWeight: 800, color: C.mint, letterSpacing: 1 }}>{t('DOUBLES ARE LIVE')}</div>
+            <div style={{ fontSize: 13, fontWeight: 600, color: C.ink }}>{t('doubles ×2 the pot · a 7 busts it')}</div>
+            <div style={{ fontSize: 11, fontWeight: 800, letterSpacing: 2, color: C.orange, marginTop: 2 }}>{t('BANK IS OPEN')}</div>
           </div>
         </div>
       )}
@@ -464,16 +465,16 @@ function LiveGame({ game, me, canBank, bank, roll, enterRoll, enterDoubles }) {
           <div className="rol-danger-pop" style={{ ...S.dangerCard,
             borderColor: C.mint, boxShadow: '0 0 40px rgba(78,205,196,0.45)' }}>
             <div style={{ fontSize: 38 }}>😇🎲</div>
-            <div style={{ fontSize: 24, fontWeight: 800, color: C.mint, letterSpacing: 1 }}>GOOD SEVEN!</div>
-            <div style={{ fontSize: 13, fontWeight: 600, color: C.ink }}>the one 7 that loves you back — +70 to the pot</div>
-            <div style={{ fontSize: 11, fontWeight: 700, color: C.inkDim, marginTop: 2 }}>quick, bank that karma before it turns evil 😈</div>
+            <div style={{ fontSize: 24, fontWeight: 800, color: C.mint, letterSpacing: 1 }}>{t('GOOD SEVEN!')}</div>
+            <div style={{ fontSize: 13, fontWeight: 600, color: C.ink }}>{t('the one 7 that loves you back — +70 to the pot')}</div>
+            <div style={{ fontSize: 11, fontWeight: 700, color: C.inkDim, marginTop: 2 }}>{t('quick, bank that karma before it turns evil')} 😈</div>
             {sevenSplash === 'goodDoubles' && (
               <>
                 <div style={{ height: 1, background: C.rule, margin: '12px 0 4px' }} />
                 <div style={{ fontSize: 30 }}>🎲🎲</div>
-                <div style={{ fontSize: 20, fontWeight: 800, color: C.mint, letterSpacing: 1 }}>…AND DOUBLES ARE LIVE</div>
-                <div style={{ fontSize: 12, fontWeight: 600, color: C.ink }}>doubles ×2 the pot · a 7 now busts it</div>
-                <div style={{ fontSize: 11, fontWeight: 800, letterSpacing: 2, color: C.orange, marginTop: 2 }}>BANK IS OPEN</div>
+                <div style={{ fontSize: 20, fontWeight: 800, color: C.mint, letterSpacing: 1 }}>{t('…AND DOUBLES ARE LIVE')}</div>
+                <div style={{ fontSize: 12, fontWeight: 600, color: C.ink }}>{t('doubles ×2 the pot · a 7 now busts it')}</div>
+                <div style={{ fontSize: 11, fontWeight: 800, letterSpacing: 2, color: C.orange, marginTop: 2 }}>{t('BANK IS OPEN')}</div>
               </>
             )}
           </div>
@@ -483,8 +484,8 @@ function LiveGame({ game, me, canBank, bank, roll, enterRoll, enterDoubles }) {
         && <RoundSplash round={roundSplash} total={game.totalRounds} />}
       {/* Round — big and unmissable */}
       <RoundMeter round={game.round} total={game.totalRounds}>
-        <span style={S.tracker}>{game.players.filter((p) => p.status === 'in').length} IN</span>
-        <button onClick={() => setSoundsOn(!soundsOn)} aria-pressed={soundsOn} aria-label="Sounds"
+        <span style={S.tracker}>{t('{0} IN', game.players.filter((p) => p.status === 'in').length)}</span>
+        <button onClick={() => setSoundsOn(!soundsOn)} aria-pressed={soundsOn} aria-label={t('Sounds')}
           style={{ background: 'none', border: 'none', fontSize: 18, padding: '0 2px', cursor: 'pointer' }}>
           {soundsOn ? '🔊' : '🔇'}
         </button>
@@ -494,8 +495,8 @@ function LiveGame({ game, me, canBank, bank, roll, enterRoll, enterDoubles }) {
         background: game.inSafePhase ? 'rgba(78,205,196,0.12)' : 'rgba(255,107,53,0.12)',
         color: game.inSafePhase ? C.mint : C.orange }}>
         {game.inSafePhase
-          ? `SAFE · 7 = +70 · ${game.safeRollsRemaining} left`
-          : 'DANGER · 7 BUSTS THE POT'}
+          ? `${t('SAFE · 7 = +{0}', 70)} ${t('· {0} left', game.safeRollsRemaining)}`
+          : t('DANGER · 7 BUSTS THE POT')}
       </div>
 
       {/* Whose turn — a real banner in the roller's color, not a whisper */}
@@ -510,10 +511,10 @@ function LiveGame({ game, me, canBank, bank, roll, enterRoll, enterDoubles }) {
             <div style={{ fontSize: 19, fontWeight: 800,
               color: myTurn ? C.orange : C.ink,
               overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-              {myTurn ? 'YOUR ROLL 🎲' : roller.name}
+              {myTurn ? t('YOUR ROLL 🎲') : roller.name}
             </div>
             <div style={{ fontSize: 10, fontWeight: 800, letterSpacing: 1.5, color: rollerColor }}>
-              {myRoll ? 'THE DICE ARE IN YOUR HAND' : myKeypad ? 'ROLL, THEN TAP YOUR TOTAL' : 'UP TO ROLL'}
+              {myRoll ? t('THE DICE ARE IN YOUR HAND') : myKeypad ? t('ROLL, THEN TAP YOUR TOTAL') : t('UP TO ROLL')}
             </div>
           </span>
         </div>
@@ -521,14 +522,14 @@ function LiveGame({ game, me, canBank, bank, roll, enterRoll, enterDoubles }) {
 
       {virtual && (
         <div style={S.diceRow} role="img"
-          aria-label={game.rollsThisRound && game.diceA ? rolledPhrase(game.diceA, game.diceB) : 'No roll yet'}>
+          aria-label={game.rollsThisRound && game.diceA ? rolledPhrase(game.diceA, game.diceB) : t('No roll yet')}>
           <Die face={game.diceA ?? 1} body={C.orange} rollKey={`a-${rollKey}`} />
           <Die face={game.diceB ?? 1} body={C.mint} rollKey={`b-${rollKey}`} />
         </div>
       )}
 
-      <div role="group" aria-label={`Pot this round, ${game.pot}`}>
-        <div style={S.potLabel} aria-hidden="true">POT THIS ROUND</div>
+      <div role="group" aria-label={`${t('Pot this round')}, ${game.pot}`}>
+        <div style={S.potLabel} aria-hidden="true">{t('POT THIS ROUND')}</div>
         <div style={{ ...S.pot, fontSize: virtual ? 42 : 54 }} aria-hidden="true">{game.pot}</div>
       </div>
 
@@ -536,16 +537,16 @@ function LiveGame({ game, me, canBank, bank, roll, enterRoll, enterDoubles }) {
 
       {myRoll && (
         <button className="rol-roll-btn" style={S.rollBtn} onClick={roll}>
-          🎲 ROLL THE DICE
+          🎲 {t('ROLL THE DICE')}
         </button>
       )}
       {myKeypad && <Keypad safe={game.inSafePhase} onEnter={enterRoll} onDoubles={enterDoubles} />}
 
       <button style={{ ...S.bank, opacity: canBank ? 1 : 0.35, marginTop: (myRoll || myKeypad) ? 0 : 'auto' }}
         disabled={!canBank} onClick={bank}>
-        {me?.status === 'banked' ? 'BANKED ✓'
-          : game.bankingOpen ? `BANK · lock in ${game.pot}`
-          : 'BANK OPENS AFTER 3 ROLLS'}
+        {me?.status === 'banked' ? t('BANKED ✓')
+          : game.bankingOpen ? t('BANK · lock in {0}', game.pot)
+          : t('BANK OPENS AFTER 3 ROLLS')}
       </button>
     </div>
   )
@@ -577,7 +578,8 @@ function Leaderboard({ game, meId }) {
         const rollerColor = colorFor(game, p.id)
         return (
           <div key={p.id} className={`lb-row ${isRoller ? 'lb-roller' : ''}`} role="group"
-            aria-label={`${p.name}${isMe ? ' (you)' : ''}, rank ${rank + 1}, ${p.score} points, ${banked ? `banked ${p.bankedThisRound ?? ''} this round` : isRoller ? 'rolling' : active ? 'still in' : 'out this round'}`}
+            aria-label={t('{0}, rank {1}, {2} points, {3}', isMe ? t('{0} (you)', p.name) : p.name, rank + 1, p.score,
+              banked ? t('banked {0} this round', p.bankedThisRound ?? '') : isRoller ? t('rolling') : active ? t('still in') : t('out this round'))}
             style={{
             position: 'absolute', left: 0, right: 0, top: 0, height: LB_ROW - 6,
             transform: `translateY(${rank * LB_ROW}px)`,
@@ -597,11 +599,11 @@ function Leaderboard({ game, meId }) {
               ring={isRoller ? rollerColor : null} />
             <span style={{ fontWeight: isMe ? 800 : 600, minWidth: 0,
               overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-              {isRoller ? '🎲 ' : ''}{p.name}{isMe ? ' (you)' : ''}
+              {isRoller ? '🎲 ' : ''}{isMe ? t('{0} (you)', p.name) : p.name}
             </span>
             <span style={{ marginLeft: 'auto', fontSize: 11, fontWeight: 800, flex: 'none',
               color: active ? C.mint : C.inkDim }}>
-              {banked ? `BANKED +${p.bankedThisRound ?? ''}` : active ? 'IN' : 'OUT'}
+              {banked ? t('BANKED +{0}', p.bankedThisRound ?? '') : active ? t('IN') : t('OUT')}
             </span>
             <span style={{ fontWeight: 800, minWidth: 40, textAlign: 'right', flex: 'none',
               color: active ? C.ink : C.inkDim }}>{p.score}</span>
@@ -622,7 +624,8 @@ function Results({ game, meId }) {
   const iWon = winners.some((p) => p.id === meId)
   useEffect(() => {   // FEAT-ROL-028/029
     playSound('win')
-    announce(`${winners.map((p) => p.name).join(' and ')} wins with ${top} points`)
+    announce(t(winners.length > 1 ? '{0} win with {1} points' : '{0} wins with {1} points',
+      winners.map((p) => p.name).join(t(' and ')), top))
   }, []) // eslint-disable-line react-hooks/exhaustive-deps
   return (
     <div style={{ ...S.card, height: '100dvh', boxSizing: 'border-box',
@@ -640,12 +643,12 @@ function Results({ game, meId }) {
           ))}
         </span>
       </div>
-      <div style={{ ...S.eyebrow, fontSize: 12 }}>{winners.length > 1 ? 'WINNERS' : 'WINNER'}</div>
+      <div style={{ ...S.eyebrow, fontSize: 12 }}>{winners.length > 1 ? t('WINNERS') : t('WINNER')}</div>
       <h1 className="win-name" style={{ ...S.wordmark, fontSize: 44, margin: '2px 0 0' }}>
         {winners.map((p) => p.name).join(' & ')}
       </h1>
       <div style={{ color: C.mint, textAlign: 'center', fontWeight: 700 }}>
-        with {top} points{iWon ? ' — that’s you! 🎉' : ''}
+        {t('with {0} points', top)}{iWon ? ` — ${t('that’s you!')} 🎉` : ''}
       </div>
       <div style={{ flex: '0 1 auto', minHeight: 0, overflowY: 'auto',
         display: 'grid', gap: 6, marginTop: 8 }}>
@@ -662,7 +665,7 @@ function Results({ game, meId }) {
               <Avatar id={p.id} name={p.name} color={colorFor(game, p.id)} size={28}
                 ring={p.score === top ? '#F5C24B' : null} />
               <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                {p.score === top ? '👑 ' : ''}{p.name}{p.id === meId ? ' (you)' : ''}
+                {p.score === top ? '👑 ' : ''}{p.id === meId ? t('{0} (you)', p.name) : p.name}
               </span>
             </span>
             <span style={{ fontWeight: 800, color: p.score === top ? C.orange : C.inkDim }}>{p.score}</span>
@@ -682,20 +685,20 @@ function GetTheApp({ iWon }) {
   const inApp = typeof document !== 'undefined' && document.referrer.startsWith('android-app://')
   if (inApp) return null
   const primary = IS_ANDROID
-    ? { href: PLAY_STORE_URL, label: 'Get Rolligan on Google Play' }
-    : { href: APP_STORE_URL, label: 'Get Rolligan on the App Store' }
+    ? { href: PLAY_STORE_URL, label: t('Get Rolligan on Google Play') }
+    : { href: APP_STORE_URL, label: t('Get Rolligan on the App Store') }
   const other = IS_ANDROID
-    ? { href: APP_STORE_URL, label: 'iPhone? App Store' }
-    : { href: PLAY_STORE_URL, label: 'Android? Google Play' }
+    ? { href: APP_STORE_URL, label: t('iPhone? App Store') }
+    : { href: PLAY_STORE_URL, label: t('Android? Google Play') }
   return (
     <div className="recap-row" style={{ marginTop: 12, padding: 14, borderRadius: 16,
       background: 'rgba(255,255,255,0.06)', border: `1.5px solid ${C.orange}`,
       display: 'grid', gap: 8, textAlign: 'center', animationDelay: '1.4s' }}>
       <div style={{ fontWeight: 800, color: C.ink }}>
-        {iWon ? 'Host the rematch.' : 'Want a rematch? Host it yourself.'}
+        {iWon ? t('Host the rematch.') : t('Want a rematch? Host it yourself.')}
       </div>
       <div style={{ fontSize: 13, color: C.inkDim }}>
-        Your first 3 games are free, then $2.99 once. Friends join from any phone, like you just did.
+        {t('Your first 3 games are free, then {0}. Friends join from any phone, like you just did.', oncePrice())}
       </div>
       <a href={primary.href} target="_blank" rel="noreferrer"
         style={{ ...S.primary, display: 'block', textAlign: 'center', textDecoration: 'none' }}>

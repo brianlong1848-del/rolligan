@@ -18,6 +18,7 @@
 
 import { makeConfig, configFromJSON, isPlayable, MAX_PLAYERS, MIN_PLAYERS } from './GameConfig.js'
 import { makePlayer } from './Player.js'
+import { t } from '../i18n.js'
 import { makePair, rolledPair, pairSum, isSeven, isDoubles, pairForTotal, doublesPair } from './dice.js'
 
 /** Which screen the app is on. `finished` carries `winnerIDs`. */
@@ -352,7 +353,7 @@ export class GameState {
 
   _resolveName(name) {
     const trimmed = (name ?? '').trim()
-    return trimmed || `Player ${this.config.players.length + 1}`
+    return trimmed || t('Player {0}', this.config.players.length + 1)
   }
 
   /** Add a player during a game (starts at 0; joins the current round live). */

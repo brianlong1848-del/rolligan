@@ -17,7 +17,7 @@ const screen = path.endsWith('/host') ? <HostGame />
   : isJoin ? <JoinGame />
   : <App />
 
-if (!isJoin && !path.endsWith('/host') && !path.endsWith('/play')) localizeDocument()
+localizeDocument()
 
 createRoot(document.getElementById('root')).render(
   <StrictMode>{screen}</StrictMode>,

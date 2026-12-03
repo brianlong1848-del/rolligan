@@ -5,6 +5,8 @@ import { useEffect, useState } from 'react'
 import { C } from '../ui/shared.js'
 import { hostingAvailable, refreshEntitlement, freeGamesLeft, isPro } from '../billing/entitlement.js'
 import { loadHostGame } from './hostSave.js'
+import { usePlayPrice } from '../billing/usePlayPrice.js'
+import { t, oncePrice } from '../i18n.js'
 
 export default function PlayHome() {
   const canHost = hostingAvailable()
@@ -12,30 +14,32 @@ export default function PlayHome() {
   useEffect(() => { refreshEntitlement().then(setPro) }, [])
   const left = pro ? null : freeGamesLeft()
   const resume = canHost ? loadHostGame() : null
+  const price = usePlayPrice()
 
   return (
     <div style={H.root}>
       <div style={H.card}>
-        <div style={H.eyebrow}>PUSH YOUR LUCK · DICE PARTY GAME</div>
+        <div style={H.eyebrow}>{t('PUSH YOUR LUCK · DICE PARTY GAME')}</div>
         <h1 style={H.wordmark}>Rolligan</h1>
-        <p style={H.lede}>Roll the dice, build the pot, bank your points before someone rolls a 7.</p>
+        <p style={H.lede}>{t('Roll the dice, build the pot, bank your points before someone rolls a 7.')}</p>
         {canHost ? (
           <>
             {resume && <a href="/host?resume=1" style={{ ...H.primary, background: C.mint }}>
-              RESUME GAME · ROOM {resume.code}</a>}
-            <a href="/host" style={H.primary}>HOST A GAME 🎲</a>
+              {t('RESUME GAME · ROOM {0}', resume.code)}</a>}
+            <a href="/host" style={H.primary}>{t('HOST A GAME')} 🎲</a>
             <div style={H.hint}>
-              {pro ? 'Unlocked ✓ · unlimited games'
-                : left > 0 ? `${left} of 3 free games left, then $2.99 once` : 'Free games used · unlock Rolligan to keep hosting'}
+              {pro ? t('Unlocked ✓ · unlimited games')
+                : left > 0 ? t('{0} of 3 free games left, then {1}', left, oncePrice(price))
+                : t('Free games used · unlock Rolligan to keep hosting')}
             </div>
           </>
         ) : (
-          <div style={H.hint}>Hosting a game happens in the Rolligan app (App Store · Google Play). Joining is free right here.</div>
+          <div style={H.hint}>{t('Hosting a game happens in the Rolligan app (App Store · Google Play). Joining is free right here.')}</div>
         )}
-        <a href="/join" style={H.secondary}>JOIN A GAME →</a>
-        <div style={H.hint}>Everyone plays on their own phone. Friends always join free.</div>
+        <a href="/join" style={H.secondary}>{t('JOIN A GAME')} →</a>
+        <div style={H.hint}>{t('Everyone plays on their own phone. Friends always join free.')}</div>
         <div style={{ ...H.hint, fontSize: 12, marginTop: 24 }}>
-          <a href="/privacy.html" style={{ color: C.inkDim }}>Privacy</a> · © 2026 Clarendon Labs LLC
+          <a href="/privacy.html" style={{ color: C.inkDim }}>{t('Privacy')}</a> · © 2026 Clarendon Labs LLC
         </div>
       </div>
     </div>

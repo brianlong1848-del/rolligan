@@ -12,6 +12,7 @@
 // dice), so they don't cut each other off.
 
 import { useSyncExternalStore } from 'react'
+import { t } from '../i18n.js'
 
 const KEY = 'rol.soundsOn'
 const listeners = new Set()
@@ -93,6 +94,6 @@ export function announce(text) {
   }, 250)
 }
 
-export const rolledPhrase = (a, b) => `Rolled ${a} and ${b}, total ${a + b}`
+export const rolledPhrase = (a, b) => t('Rolled {0} and {1}, total {2}', a, b, a + b)
 /** Real dice: the banker typed a total, the faces on screen are made up. */
-export const rollPhrase = (a, b, virtual) => (virtual ? rolledPhrase(a, b) : `Rolled ${a + b}`)
+export const rollPhrase = (a, b, virtual) => (virtual ? rolledPhrase(a, b) : t('Rolled {0}', a + b))

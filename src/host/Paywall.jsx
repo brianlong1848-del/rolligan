@@ -1,51 +1,47 @@
 // Rolligan unlock paywall for the Android app: first 3 hosted games are free,
 // then a one-time Play Billing purchase (com.clarendonlabs.rolligan.host).
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { C } from '../ui/shared.js'
 import { FREE_GAME_LIMIT, markPro } from '../billing/entitlement.js'
-import { buyProWithPlay, restoreProFromPlay, getPlayProPrice, isPlayBillingAvailable,
-  PLAY_PRO_FALLBACK_PRICE } from '../billing/playBilling.js'
+import { buyProWithPlay, restoreProFromPlay, isPlayBillingAvailable } from '../billing/playBilling.js'
+import { usePlayPrice } from '../billing/usePlayPrice.js'
+import { t, oncePrice } from '../i18n.js'
 
 export default function Paywall({ onUnlocked, onClose }) {
-  const [price, setPrice] = useState(null)
+  const price = usePlayPrice()
   const [busy, setBusy] = useState(false)
   const [msg, setMsg] = useState('')
   const available = isPlayBillingAvailable()
 
-  useEffect(() => {
-    let live = true
-    getPlayProPrice().then((p) => { if (live) setPrice(p) })
-    return () => { live = false }
-  }, [])
 
   async function buy() {
     setBusy(true); setMsg('')
     const r = await buyProWithPlay()
     setBusy(false)
     if (r.ok) { markPro(); onUnlocked(r.restored) }
-    else if (r.reason === 'cancelled') setMsg('No charge — maybe next time.')
-    else if (r.reason === 'unavailable') setMsg('Google Play purchases are only available inside the Rolligan app on Android.')
-    else setMsg(`Purchase didn’t go through${r.message ? `: ${r.message}` : ''}. Try again.`)
+    else if (r.reason === 'cancelled') setMsg(t('No charge — maybe next time.'))
+    else if (r.reason === 'unavailable') setMsg(t('Google Play purchases are only available inside the Rolligan app on Android.'))
+    else setMsg(r.message ? t('Purchase didn’t go through: {0}. Try again.', r.message) : t('Purchase didn’t go through. Try again.'))
   }
   async function restore() {
     setBusy(true); setMsg('')
     const owned = await restoreProFromPlay()
     setBusy(false)
     if (owned) { markPro(); onUnlocked(true) }
-    else setMsg('No Rolligan purchase found on this Google account.')
+    else setMsg(t('No Rolligan purchase found on this Google account.'))
   }
 
   const perks = [
-    ['♾️', 'Unlimited games', 'Host as many games as the table can take.'],
-    ['📱', 'Everyone on their own phone', 'Friends join free, in the app or at rolligan.com/join.'],
-    ['🎲', 'Every house rule', 'Real or virtual dice, each-roller tracking, safe-roll bonuses.'],
+    ['♾️', t('Unlimited games'), t('Host as many games as the table can take.')],
+    ['📱', t('Everyone on their own phone'), t('Friends join free, in the app or at rolligan.com/join.')],
+    ['🎲', t('Every house rule'), t('Real or virtual dice, each-roller tracking, safe-roll bonuses.')],
   ]
   return (
     <div style={P.wrap}>
       <div style={P.card}>
-        <div style={P.eyebrow}>UNLOCK ROLLIGAN</div>
-        <h1 style={P.title}>Your {FREE_GAME_LIMIT} free games are up.</h1>
-        <p style={P.lede}>One unlock keeps you playing forever. No subscription, no ads.</p>
+        <div style={P.eyebrow}>{t('UNLOCK ROLLIGAN')}</div>
+        <h1 style={P.title}>{t('Your {0} free games are up.', FREE_GAME_LIMIT)}</h1>
+        <p style={P.lede}>{t('One unlock keeps you playing forever. No subscription, no ads.')}</p>
         <div style={{ display: 'grid', gap: 10, margin: '14px 0 18px' }}>
           {perks.map(([ic, h, b]) => (
             <div key={h} style={P.perk}>
@@ -56,13 +52,13 @@ export default function Paywall({ onUnlocked, onClose }) {
           ))}
         </div>
         <button style={{ ...P.primary, opacity: busy ? 0.6 : 1 }} disabled={busy} onClick={buy}>
-          {busy ? 'ONE MOMENT…' : `UNLOCK ROLLIGAN · ${price ?? PLAY_PRO_FALLBACK_PRICE} ONCE`}
+          {busy ? t('ONE MOMENT…') : t('UNLOCK ROLLIGAN · {0}', oncePrice(price).toUpperCase())}
         </button>
-        <button style={P.secondary} disabled={busy} onClick={restore}>Restore purchase</button>
-        {!available && <div style={P.note}>Purchases happen through Google Play inside the Rolligan Android app.</div>}
+        <button style={P.secondary} disabled={busy} onClick={restore}>{t('Restore purchase')}</button>
+        {!available && <div style={P.note}>{t('Purchases happen through Google Play inside the Rolligan Android app.')}</div>}
         {msg && <div style={{ ...P.note, color: C.orange }}>{msg}</div>}
-        <button style={P.link} onClick={onClose}>Not now</button>
-        <div style={P.note}>Joining a friend’s game is always free.</div>
+        <button style={P.link} onClick={onClose}>{t('Not now')}</button>
+        <div style={P.note}>{t('Joining a friend’s game is always free.')}</div>
       </div>
     </div>
   )
