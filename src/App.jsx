@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { t } from "./i18n.js";
 
 const APP_STORE_URL = "https://apps.apple.com/us/app/rolligan/id6774974562";
 // Google Play — live 2026-11-07 (FEAT-ROL-022). The referrer shows up in Play Console → Acquisition.
@@ -13,7 +14,7 @@ function PlayBadge({ className = "" }) {
       href={PLAY_STORE_URL}
       target="_blank"
       rel="noreferrer"
-      aria-label="Get Rolligan on Google Play"
+      aria-label={t("Get Rolligan on Google Play")}
     >
       <svg viewBox="0 0 24 24" aria-hidden="true" className="app-badge-logo">
         <path fill="#00d7fe" d="M3.6 2.3 13.4 12 3.6 21.7c-.4-.2-.6-.7-.6-1.2V3.5c0-.5.2-1 .6-1.2z" />
@@ -22,7 +23,7 @@ function PlayBadge({ className = "" }) {
         <path fill="#00f076" d="M13.4 12 16.6 8.8 5.2 2.3c-.6-.3-1.2-.3-1.6 0z" />
       </svg>
       <span className="app-badge-text">
-        <small>Get it on</small>
+        <small>{t("Get it on")}</small>
         <strong>Google Play</strong>
       </span>
     </a>
@@ -45,7 +46,7 @@ function AppStoreBadge({ className = "" }) {
       href={APP_STORE_URL}
       target="_blank"
       rel="noreferrer"
-      aria-label="Download Rolligan on the App Store"
+      aria-label={t("Download Rolligan on the App Store")}
     >
       <svg viewBox="0 0 24 24" aria-hidden="true" className="app-badge-logo">
         <path
@@ -54,7 +55,7 @@ function AppStoreBadge({ className = "" }) {
         />
       </svg>
       <span className="app-badge-text">
-        <small>Download on the</small>
+        <small>{t("Download on the")}</small>
         <strong>App Store</strong>
       </span>
     </a>
@@ -66,7 +67,7 @@ function HeroDice() {
     <img
       className="dice-art"
       src="/hero-dice.png"
-      alt="Three Rolligan dice mid-roll"
+      alt={t("Three Rolligan dice mid-roll")}
       width="724"
       height="369"
       fetchPriority="high"
@@ -87,18 +88,18 @@ function PipMark() {
 
 function Nav() {
   return (
-    <nav className="nav" aria-label="Primary">
+    <nav className="nav" aria-label={t("Primary")}>
       <div className="nav-inner">
-        <a href="#top" className="nav-logo" aria-label="Rolligan home">
+        <a href="#top" className="nav-logo" aria-label={t("Rolligan home")}>
           <span className="nav-dot" aria-hidden="true" />
           Rolligan
         </a>
         <div className="nav-links">
-          <a href="#see">See it</a>
+          <a href="#see">{t("See it")}</a>
           <a href="#duo">iPhone Duo</a>
           <a href="#android">Android</a>
-          <a href="#how">How it works</a>
-          <a href="#ios" className="pill-cta pill-cta-sm">Get the app</a>
+          <a href="#how">{t("How it works")}</a>
+          <a href="#ios" className="pill-cta pill-cta-sm">{t("Get the app")}</a>
         </div>
       </div>
     </nav>
@@ -110,18 +111,18 @@ function Hero() {
     <section className="hero" id="top" aria-labelledby="hero-h">
       <div className="hero-grid">
         <div className="hero-text">
-          <p className="tracker">Push your luck · Dice party game</p>
+          <p className="tracker">{t("Push your luck · Dice party game")}</p>
           <h1 id="hero-h" className="wordmark">Rolligan</h1>
-          <p className="hook">The dice game where we can hang out, laugh, and not have to strategize while playing.</p>
-          <p className="hero-sub">For 2+ players. First 3 games free, then $2.99 once.</p>
+          <p className="hook">{t("The dice game where we can hang out, laugh, and not have to strategize while playing.")}</p>
+          <p className="hero-sub">{t("For 2+ players. First 3 games free, then $2.99 once.")}</p>
           <div className="cta-row">
             <StoreBadges />
-            <a href="#see" className="pill-cta pill-glass">See it in action ↓</a>
+            <a href="#see" className="pill-cta pill-glass">{t("See it in action ↓")}</a>
           </div>
           <p className="hero-chips">
             <span className="chip">iPhone</span>
             <span className="chip">iPhone Duo</span>
-            <a className="chip chip--link" href="#android">Android: host or join</a>
+            <a className="chip chip--link" href="#android">{t("Android: host or join")}</a>
           </p>
         </div>
         <div className="hero-visual">
@@ -134,10 +135,10 @@ function Hero() {
 }
 
 const SCREENS = [
-  { key: "board", label: "The pot", alt: "Rolligan game board: the pot at 348 with players banking" },
-  { key: "winner", label: "The winner", alt: "Rolligan winner screen with final scores" },
-  { key: "setup", label: "Game setup", alt: "Rolligan setup screen: add players and choose real or virtual dice" },
-  { key: "home", label: "Home", alt: "Rolligan home screen" },
+  { key: "board", label: t("The pot"), alt: t("Rolligan game board: the pot at 348 with players banking") },
+  { key: "winner", label: t("The winner"), alt: t("Rolligan winner screen with final scores") },
+  { key: "setup", label: t("Game setup"), alt: t("Rolligan setup screen: add players and choose real or virtual dice") },
+  { key: "home", label: t("Home"), alt: t("Rolligan home screen") },
 ];
 
 // Device frames (FEAT-CLA-028): drawn in CSS — iPhone (titanium, side buttons; the
@@ -174,7 +175,7 @@ function PhoneRow() {
   const name = device === "android" ? "Android" : "iPhone";
   return (
     <>
-      <div className="seg seg--devices" role="tablist" aria-label="Show Rolligan on">
+      <div className="seg seg--devices" role="tablist" aria-label={t("Show Rolligan on")}>
         {DEVICES.map((d) => (
           <button
             key={d.key}
@@ -194,7 +195,7 @@ function PhoneRow() {
             key={`${device}-${s.key}`}
             device={device}
             src={`/shots/${device}-${s.key}.jpg`}
-            alt={`${s.alt} on ${name}`}
+            alt={t("{0} on {1}", s.alt, name)}
             className={`phone--${i + 1}`}
           />
         ))}
@@ -207,15 +208,14 @@ function Showcase() {
   return (
     <section className="section" id="see" aria-labelledby="see-h">
       <div className="page">
-        <p className="tracker">02 — See it</p>
-        <h2 id="see-h">Built for the table.</h2>
+        <p className="tracker">{t("02 — See it")}</p>
+        <h2 id="see-h">{t("Built for the table.")}</h2>
         <p className="lede">
-          Big dice, big buttons, one shared pot. Everyone plays on their own phone, so the
-          only thing on the table is the drama.
+          {t("Big dice, big buttons, one shared pot. Everyone plays on their own phone, so the only thing on the table is the drama.")}
         </p>
       </div>
       <PhoneRow />
-      <p className="fine page">Player faces shown are fictional demo avatars.</p>
+      <p className="fine page">{t("Player faces shown are fictional demo avatars.")}</p>
     </section>
   );
 }
@@ -226,16 +226,14 @@ function DuoSection() {
   return (
     <section className="section duo" id="duo" aria-labelledby="duo-h">
       <div className="page">
-        <p className="tracker">03 — iPhone Duo</p>
-        <h2 id="duo-h">Open it up. Rolligan fills the whole screen.</h2>
+        <p className="tracker">{t("03 — iPhone Duo")}</p>
+        <h2 id="duo-h">{t("Open it up. Rolligan fills the whole screen.")}</h2>
         <p className="lede">
-          Rolligan is built for iPhone Duo. Unfold it and the game spreads across the inner
-          display: the scoreboard on one side, the big roll button on the other, and a hinge
-          roll to throw the dice. Fold it shut and it plays like a regular iPhone.
+          {t("Rolligan is built for iPhone Duo. Unfold it and the game spreads across the inner display: the scoreboard on one side, the big roll button on the other, and a hinge roll to throw the dice. Fold it shut and it plays like a regular iPhone.")}
         </p>
 
         <div className="duo-stage">
-          <div className="duo-device" role="img" aria-label={`iPhone Duo unfolded, showing the Rolligan ${cur.label.toLowerCase()} screen`}>
+          <div className="duo-device" role="img" aria-label={t("iPhone Duo unfolded, showing Rolligan: {0}", cur.label)}>
             <div className="duo-bezel">
               {SCREENS.map((s, n) => (
                 <img
@@ -255,7 +253,7 @@ function DuoSection() {
             </div>
           </div>
 
-          <div className="seg" role="tablist" aria-label="Rolligan screens on iPhone Duo">
+          <div className="seg" role="tablist" aria-label={t("Rolligan screens on iPhone Duo")}>
             {SCREENS.map((s, n) => (
               <button
                 key={s.key}
@@ -270,7 +268,7 @@ function DuoSection() {
             ))}
           </div>
         </div>
-        <p className="fine">Real screens from the app on the iPhone Duo simulator. Player faces are fictional demo avatars.</p>
+        <p className="fine">{t("Real screens from the app on the iPhone Duo simulator. Player faces are fictional demo avatars.")}</p>
       </div>
     </section>
   );
@@ -278,23 +276,21 @@ function DuoSection() {
 
 function AndroidSection() {
   const ways = [
-    { n: "A", title: "Scan the QR code", body: "The host's phone shows a QR code. Point your camera at it and tap the link. The game opens right in your browser." },
-    { n: "B", title: "Tap the invite link", body: "The host can text you an invite from the app. Tap it and you land in their game." },
-    { n: "C", title: "Type the room code", body: "Go to rolligan.com/join, enter the four-letter code and your name, and you're in." },
+    { n: "A", title: t("Scan the QR code"), body: t("The host's phone shows a QR code. Point your camera at it and tap the link. The game opens right in your browser.") },
+    { n: "B", title: t("Tap the invite link"), body: t("The host can text you an invite from the app. Tap it and you land in their game.") },
+    { n: "C", title: t("Type the room code"), body: t("Go to rolligan.com/join, enter the four-letter code and your name, and you're in.") },
   ];
   return (
     <section className="section" id="android" aria-labelledby="android-h">
       <div className="page">
-        <p className="tracker">04 — Android</p>
+        <p className="tracker">{t("04 — Android")}</p>
         <div className="android-grid">
           <div>
-            <h2 id="android-h">On Android? Get it on Google Play.</h2>
+            <h2 id="android-h">{t("On Android? Get it on Google Play.")}</h2>
             <p className="lede">
-              Rolligan is on Google Play. Host from your Android phone, with your first 3 games free
-              and $2.99 once to unlock the rest. Friends without the app still join from their own
-              phone's browser: free, no account, no download.
+              {t("Rolligan is on Google Play. Host from your Android phone, with your first 3 games free and $2.99 once to unlock the rest. Friends without the app still join from their own phone's browser: free, no account, no download.")}
             </p>
-            <p className="fine">Joining a game without the app:</p>
+            <p className="fine">{t("Joining a game without the app:")}</p>
             <ol className="ways">
               {ways.map((w) => (
                 <li key={w.n} className="glass-card way">
@@ -308,23 +304,23 @@ function AndroidSection() {
             </ol>
             <div className="cta-row">
               <PlayBadge />
-              <a href="/join" className="pill-cta">Join a game now</a>
+              <a href="/join" className="pill-cta">{t("Join a game now")}</a>
             </div>
             <p className="fine">
-              Host from iPhone or Android. Anyone can join from any phone's browser, and joining is always free.
+              {t("Host from iPhone or Android. Anyone can join from any phone's browser, and joining is always free.")}
             </p>
           </div>
           <div className="android-visual">
             <PhoneFrame
               device="android"
               src="/shots/android-home.jpg"
-              alt="Rolligan home screen on an Android phone: host a game or join one"
+              alt={t("Rolligan home screen on an Android phone: host a game or join one")}
               className="android-phone android-phone--back"
             />
             <PhoneFrame
               device="android"
               src="/shots/android-board.jpg"
-              alt="Rolligan game board on an Android phone: the pot at 160 with players banking"
+              alt={t("Rolligan game board on an Android phone: the pot at 160 with players banking")}
               className="android-phone android-phone--front"
             />
           </div>
@@ -338,18 +334,14 @@ function WhyPlay() {
   return (
     <section className="section" aria-labelledby="why-h">
       <div className="page">
-        <p className="tracker">01 — Why play</p>
+        <p className="tracker">{t("01 — Why play")}</p>
         <div className="glass-card why-card">
-          <h2 id="why-h">A game for the table, not the spreadsheet.</h2>
+          <h2 id="why-h">{t("A game for the table, not the spreadsheet.")}</h2>
           <p>
-            Rolligan is the dice game where you can hang out, laugh, and not have to strategize while
-            playing. Bring it out when the conversation's loose and nobody wants to think — roll the
-            dice, build the pot, and bank your points before someone rolls a 7. That's the whole game.
+            {t("Rolligan is the dice game where you can hang out, laugh, and not have to strategize while playing. Bring it out when the conversation's loose and nobody wants to think — roll the dice, build the pot, and bank your points before someone rolls a 7. That's the whole game.")}
           </p>
           <p>
-            It doesn't punish you for being half-checked-out. The tension comes free — every roll,
-            you're either pushing your luck or banking it, and either choice gets a reaction at the
-            table.
+            {t("It doesn't punish you for being half-checked-out. The tension comes free — every roll, you're either pushing your luck or banking it, and either choice gets a reaction at the table.")}
           </p>
         </div>
       </div>
@@ -359,15 +351,15 @@ function WhyPlay() {
 
 function HowItWorks() {
   const steps = [
-    { n: "01", title: "Roll", body: "Players take turns rolling two dice, and every roll adds to one shared pot. In the first three rolls a 7 is worth 70." },
-    { n: "02", title: "Bank", body: "Anyone can bank at any time to lock in the pot. Once you bank, you're safe for the rest of the round." },
-    { n: "03", title: "Bust", body: "After three rolls, doubles double the pot, but a 7 wipes it out for everyone who hasn't banked." },
+    { n: "01", title: t("Roll"), body: t("Players take turns rolling two dice, and every roll adds to one shared pot. In the first three rolls a 7 is worth 70.") },
+    { n: "02", title: t("Bank"), body: t("Anyone can bank at any time to lock in the pot. Once you bank, you're safe for the rest of the round.") },
+    { n: "03", title: t("Bust"), body: t("After three rolls, doubles double the pot, but a 7 wipes it out for everyone who hasn't banked.") },
   ];
   return (
     <section className="section" id="how" aria-labelledby="how-h">
       <div className="page">
-        <p className="tracker">05 — How it works</p>
-        <h2 id="how-h">Three moves. That's the whole game.</h2>
+        <p className="tracker">{t("05 — How it works")}</p>
+        <h2 id="how-h">{t("Three moves. That's the whole game.")}</h2>
         <ol className="steps-grid">
           {steps.map((s) => (
             <li key={s.n} className="glass-card step-card">
@@ -386,31 +378,28 @@ function GetTheApp() {
   return (
     <section className="section" id="ios" aria-labelledby="ios-h">
       <div className="page">
-        <p className="tracker">06 — Get the app</p>
+        <p className="tracker">{t("06 — Get the app")}</p>
         <div className="glass-card ios-card">
           <div className="ios-copy">
             <span className="ios-pill">
               <span className="ios-pill-dot" aria-hidden="true" />
-              Now on iPhone + Android
+              {t("Now on iPhone + Android")}
             </span>
-            <h2 id="ios-h">Try 3 games free.</h2>
+            <h2 id="ios-h">{t("Try 3 games free.")}</h2>
             <p className="ios-lede">
-              Download Rolligan, gather two or more friends, and you're playing in under a
-              minute. Everyone joins from their own phone — no account needed.
+              {t("Download Rolligan, gather two or more friends, and you're playing in under a minute. Everyone joins from their own phone — no account needed.")}
             </p>
             <p className="ios-lede">
-              Your first 3 games are free. After that, one $2.99 unlock keeps you playing
-              forever: unlimited games, hosting rooms and every house rule. No subscription.
-              Friends always join free, in the app or right here on the web.
+              {t("Your first 3 games are free. After that, one $2.99 unlock keeps you playing forever: unlimited games, hosting rooms and every house rule. No subscription. Friends always join free, in the app or right here on the web.")}
             </p>
             <div className="cta-row">
               <StoreBadges />
-              <a href="/join" className="pill-cta pill-glass">Joining a friend? Enter a code</a>
+              <a href="/join" className="pill-cta pill-glass">{t("Joining a friend? Enter a code")}</a>
             </div>
           </div>
           <div className="ios-phones" aria-hidden="false">
-            <PhoneFrame src="/shots/iphone-home.jpg" alt="Rolligan home screen on iPhone" className="ios-phone ios-phone--back" />
-            <PhoneFrame src="/shots/iphone-board.jpg" alt="Rolligan game board on iPhone" className="ios-phone ios-phone--front" />
+            <PhoneFrame src="/shots/iphone-home.jpg" alt={t("Rolligan home screen on iPhone")} className="ios-phone ios-phone--back" />
+            <PhoneFrame src="/shots/iphone-board.jpg" alt={t("Rolligan game board on iPhone")} className="ios-phone ios-phone--front" />
           </div>
         </div>
       </div>
@@ -422,13 +411,11 @@ function About() {
   return (
     <section className="section" id="about" aria-labelledby="about-h">
       <div className="page">
-        <p className="tracker">07 — Who builds it</p>
-        <h2 id="about-h">An independent studio in Chicago.</h2>
+        <p className="tracker">{t("07 — Who builds it")}</p>
+        <h2 id="about-h">{t("An independent studio in Chicago.")}</h2>
         <p>
-          Rolligan is made by{" "}
-          <a href="https://clarendon.dev" target="_blank" rel="noreferrer">Clarendon Labs</a> — an
-          independent app studio building games, home tools, and everyday utilities. One well-made
-          app at a time.
+          {t("Rolligan is made by")}{" "}
+          <a href="https://clarendon.dev" target="_blank" rel="noreferrer">Clarendon Labs</a>{" "}{t("— an independent app studio building games, home tools, and everyday utilities. One well-made app at a time.")}
         </p>
       </div>
     </section>
@@ -444,9 +431,9 @@ function Footer() {
           © 2026 Clarendon Labs LLC
         </span>
         <span className="footer-links">
-          <a href="/privacy.html">Privacy Policy</a>
+          <a href="/privacy.html">{t("Privacy Policy")}</a>
           <span aria-hidden="true">·</span>
-          <a href="mailto:support@clarendon.dev">Support</a>
+          <a href="mailto:support@clarendon.dev">{t("Support")}</a>
           <span aria-hidden="true">·</span>
           rolligan.com
         </span>
