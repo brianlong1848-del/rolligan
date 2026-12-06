@@ -85,6 +85,15 @@ function limitSheet(p) {
     p.then((v) => { clearInterval(tick); resolve(v) }, (e) => { clearInterval(tick); reject(e) })
   })
 }
+/** The browser allows one payment request at a time across every tab and app it
+ *  runs, and holds it until the page answers with complete() (2026-12-06: a request
+ *  left open on a Pixel blocked three apps until Chrome was force stopped). So
+ *  ours is closed the moment Play answers, before the server check; closing has
+ *  its own time limit; and a request still waiting when the page goes away is
+ *  aborted. A page can only close its own request, never another app's. */
+const close = (r, how) => limit(r.complete(how), 5_000, 'complete').catch(() => {})
+let waiting = null // shown, not answered yet
+if (typeof window !== 'undefined') window.addEventListener('pagehide', () => { waiting?.abort().catch(() => {}); waiting = null })
 const isTimeout = (e) => e instanceof StepTimeout
 const timedOut = (e) => failed(e.step, 'timeout', 'timeout', e.message)
 
@@ -236,14 +245,16 @@ async function attempt(started, box) {
     )
     shownAt = Date.now()
     const shown = request.show()
+    waiting = request
+    shown.then(() => { waiting = null }, () => { waiting = null })
     giveUp = () => { request.abort().catch(() => {}) }
     // If the limit passes and Play answers later after all, still confirm and
     // acknowledge the purchase; the next open (or Try again) unlocks it.
     shown.then(async (late) => {
       if (!gaveUp) return
       const lateToken = late.details?.purchaseToken
-      const v = lateToken ? await verifyWithServer(lateToken, 'late') : null
-      await late.complete(v?.ok ? 'success' : 'fail').catch(() => {})
+      await close(late, lateToken ? 'success' : 'fail')
+      if (lateToken) await verifyWithServer(lateToken, 'late')
     }, () => {})
     response = await limitSheet(shown)
   } catch (e) {
@@ -256,11 +267,13 @@ async function attempt(started, box) {
 
   const token = response.details?.purchaseToken
   if (!token) {
-    await response.complete('fail').catch(() => {})
+    await close(response, 'fail')
     return failed('token', 'unknown', 'no_token', 'payment response without purchaseToken')
   }
+  // Play has charged: release the browser's payment request now. The server
+  // check that follows can take seconds and must not keep it open.
+  await close(response, 'success')
   const v = await verifyWithServer(token, 'verify')
-  await response.complete(v.ok ? 'success' : 'fail').catch(() => {})
   if (v.ok && !v.acknowledged) {
     logPlayOutcome({ kind: 'failed', failure: v.unverified ? 'verify_unavailable' : 'acknowledge_failed', code: v.unverified ?? 'ack', step: 'verify', confirmed: true })
   }
