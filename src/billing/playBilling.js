@@ -36,7 +36,7 @@ async function playService() {
 /** Localized price from the Play listing (e.g. "$2.99"), or null if unknown. */
 export async function getPlayProPrice() {
   try {
-    const [item] = await (await playService()).getDetails([PLAY_PRO_PRODUCT_ID])
+    const [item] = await limit((await limit(playService(), STEP_MS, 'service')).getDetails([PLAY_PRO_PRODUCT_ID]), STEP_MS, 'details')
     if (!item) return null
     return new Intl.NumberFormat(undefined, { style: 'currency', currency: item.price.currency })
       .format(Number(item.price.value))
@@ -57,6 +57,37 @@ const offline = () => typeof navigator !== 'undefined' && navigator.onLine === f
 const failed = (step, failure, code, detail) =>
   ({ ok: false, kind: 'failed', confirmed: true, failure, code, step, detail: short(detail), env: '', seconds: 0 })
 
+// Every step of a purchase has a time limit, so the paywall can never sit on
+// "ONE MOMENT…" forever.
+class StepTimeout extends Error {
+  constructor(step) { super(`${step} did not answer in time`); this.name = 'TimeoutError'; this.step = step }
+}
+function limit(p, ms, step) {
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => reject(new StepTimeout(step)), ms)
+    p.then((v) => { clearTimeout(timer); resolve(v) }, (e) => { clearTimeout(timer); reject(e) })
+  })
+}
+const STEP_MS = 10_000  // Play answering a question (service, owned purchases, details)
+const SHEET_MS = 30_000 // the Play screen not showing while our page stays in front
+/** The Play payment screen covers the page, so the page loses focus while the
+ *  person is on it and they can take as long as they need. Time only counts
+ *  while our page is still in front: then the screen never opened, or closed
+ *  without telling us. */
+function limitSheet(p) {
+  return new Promise((resolve, reject) => {
+    let inFront = 0
+    const tick = setInterval(() => {
+      const front = document.visibilityState === 'visible' && document.hasFocus()
+      inFront = front ? inFront + 1000 : 0
+      if (inFront >= SHEET_MS) { clearInterval(tick); reject(new StepTimeout('sheet')) }
+    }, 1000)
+    p.then((v) => { clearInterval(tick); resolve(v) }, (e) => { clearInterval(tick); reject(e) })
+  })
+}
+const isTimeout = (e) => e instanceof StepTimeout
+const timedOut = (e) => failed(e.step, 'timeout', 'timeout', e.message)
+
 // Play Billing response codes (BillingClient.BillingResponseCode) → failure class.
 const PLAY_CODES = {
   2: 'network', 12: 'network', '-3': 'network',
@@ -72,7 +103,7 @@ const LAST_RESULT_ID = 'rolligan.last_payment_result'
 const ENV_ID = 'rolligan.billing_env'
 async function lastPlayResult(svc, started) {
   try {
-    const [d] = await svc.getDetails([LAST_RESULT_ID])
+    const [d] = await limit(svc.getDetails([LAST_RESULT_ID]), STEP_MS, 'last_result')
     const m = /^v1\|(-?\d+)\|([a-z_]+)\|(\d+)$/.exec(d?.title ?? '')
     if (!m || d.itemId !== LAST_RESULT_ID) return null
     if (Number(m[3]) < started - 2000) return null // an older attempt's result
@@ -82,13 +113,13 @@ async function lastPlayResult(svc, started) {
 async function billingEnv(svc) {
   if (!svc) return ''
   try {
-    const [d] = await svc.getDetails([ENV_ID])
+    const [d] = await limit(svc.getDetails([ENV_ID]), STEP_MS, 'env')
     return d?.itemId === ENV_ID ? short(d.description, 200) : ''
   } catch { return '' }
 }
 
 async function ownedPurchase(svc) {
-  return (await svc.listPurchases()).find((p) => p.itemId === PLAY_PRO_PRODUCT_ID) ?? null
+  return (await limit(svc.listPurchases(), STEP_MS, 'owned')).find((p) => p.itemId === PLAY_PRO_PRODUCT_ID) ?? null
 }
 
 /** Confirm a purchase token with Google and acknowledge it (server). The
@@ -98,11 +129,11 @@ async function ownedPurchase(svc) {
 async function verifyWithServer(purchaseToken, step) {
   let res
   try {
-    res = await fetch('/api/play-verify', {
+    res = await limit(fetch('/api/play-verify', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ purchaseToken, productId: PLAY_PRO_PRODUCT_ID }),
-    })
+    }), 20_000, step)
   } catch {
     return { ok: true, acknowledged: false, unverified: 'network' }
   }
@@ -136,7 +167,7 @@ export function logPlayOutcome(r) {
  *  the purchase to the server again, which retries Google's acknowledgement. */
 export async function restoreProFromPlay() {
   try {
-    const owned = await ownedPurchase(await playService())
+    const owned = await ownedPurchase(await limit(playService(), STEP_MS, 'service'))
     if (!owned) return false
     const v = await verifyWithServer(owned.purchaseToken, 'restore')
     if (v.ok && !v.acknowledged && !v.unverified) logPlayOutcome({ kind: 'failed', failure: 'acknowledge_failed', code: 'ack', step: 'restore', confirmed: true })
@@ -151,7 +182,16 @@ export async function restoreProFromPlay() {
  * Resolves `{ ok: true, restored }` or a failure (see `failed` above) with
  * `kind` one of 'cancelled' | 'failed' | 'pending'.
  */
-export async function buyProWithPlay() {
+let openAttempt = null
+/** One purchase at a time: a second tap while an attempt is open gets that
+ *  attempt's answer and never starts another payment request. */
+export function buyProWithPlay() {
+  if (openAttempt) return openAttempt
+  const mine = buyOnce().finally(() => { if (openAttempt === mine) openAttempt = null })
+  openAttempt = mine
+  return mine
+}
+async function buyOnce() {
   const started = Date.now()
   const box = { svc: null }
   const r = await attempt(started, box)
@@ -164,9 +204,9 @@ export async function buyProWithPlay() {
 async function attempt(started, box) {
   let svc
   try {
-    svc = box.svc = await playService()
+    svc = box.svc = await limit(playService(), STEP_MS, 'service')
   } catch (e) {
-    return failed('service', 'billing_unavailable', errName(e), errText(e))
+    return isTimeout(e) ? timedOut(e) : failed('service', 'billing_unavailable', errName(e), errText(e))
   }
 
   // Already bought on this Google account (reinstall, new phone, cleared
@@ -179,11 +219,12 @@ async function attempt(started, box) {
   // Play has no such product for this account (not active, wrong country): the
   // payment screen would only close again, so say it here.
   try {
-    const d = await svc.getDetails([PLAY_PRO_PRODUCT_ID])
+    const d = await limit(svc.getDetails([PLAY_PRO_PRODUCT_ID]), STEP_MS, 'details')
     if (!d.length) return failed('details', 'item_unavailable', 'no_details', 'getDetails returned no item')
   } catch { /* let the payment screen decide */ }
 
   let response
+  let gaveUp = false
   try {
     const request = new PaymentRequest(
       [{ supportedMethods: PLAY_BILLING_METHOD, data: { sku: PLAY_PRO_PRODUCT_ID } }],
@@ -191,8 +232,18 @@ async function attempt(started, box) {
       // but the Payment Request API requires one.
       { total: { label: PLAY_PRO_NAME, amount: { currency: 'USD', value: '0' } } },
     )
-    response = await request.show()
+    const shown = request.show()
+    // If the limit passes and Play answers later after all, still confirm and
+    // acknowledge the purchase; the next open (or Try again) unlocks it.
+    shown.then(async (late) => {
+      if (!gaveUp) return
+      const lateToken = late.details?.purchaseToken
+      const v = lateToken ? await verifyWithServer(lateToken, 'late') : null
+      await late.complete(v?.ok ? 'success' : 'fail').catch(() => {})
+    }, () => {})
+    response = await limitSheet(shown)
   } catch (e) {
+    gaveUp = true
     return afterSheetClosed(svc, e, started)
   }
 
@@ -213,6 +264,7 @@ async function attempt(started, box) {
  *  such ending as AbortError, a real cancel and a Play error alike, so ask the app
  *  what Play said, then check whether the purchase exists after all. */
 async function afterSheetClosed(svc, e, started) {
+  if (isTimeout(e)) return timedOut(e)
   const name = errName(e)
   const last = await lastPlayResult(svc, started)
   // Play says "already owned", or the purchase finished although the screen
