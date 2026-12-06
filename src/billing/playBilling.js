@@ -225,6 +225,8 @@ async function attempt(started, box) {
 
   let response
   let gaveUp = false
+  let giveUp = () => {}
+  let shownAt = Date.now()
   try {
     const request = new PaymentRequest(
       [{ supportedMethods: PLAY_BILLING_METHOD, data: { sku: PLAY_PRO_PRODUCT_ID } }],
@@ -232,7 +234,9 @@ async function attempt(started, box) {
       // but the Payment Request API requires one.
       { total: { label: PLAY_PRO_NAME, amount: { currency: 'USD', value: '0' } } },
     )
+    shownAt = Date.now()
     const shown = request.show()
+    giveUp = () => { request.abort().catch(() => {}) }
     // If the limit passes and Play answers later after all, still confirm and
     // acknowledge the purchase; the next open (or Try again) unlocks it.
     shown.then(async (late) => {
@@ -244,7 +248,10 @@ async function attempt(started, box) {
     response = await limitSheet(shown)
   } catch (e) {
     gaveUp = true
-    return afterSheetClosed(svc, e, started)
+    // A request the browser still holds open blocks every later one ("another
+    // payment UI is already showing"): release it when our limit passed.
+    if (isTimeout(e)) giveUp()
+    return afterSheetClosed(svc, e, started, Date.now() - shownAt)
   }
 
   const token = response.details?.purchaseToken
@@ -263,7 +270,7 @@ async function attempt(started, box) {
 /** The Play payment screen closed without a purchase token. Chrome reports every
  *  such ending as AbortError, a real cancel and a Play error alike, so ask the app
  *  what Play said, then check whether the purchase exists after all. */
-async function afterSheetClosed(svc, e, started) {
+async function afterSheetClosed(svc, e, started, ms) {
   if (isTimeout(e)) return timedOut(e)
   const name = errName(e)
   const last = await lastPlayResult(svc, started)
@@ -283,6 +290,11 @@ async function afterSheetClosed(svc, e, started) {
   // not supported"): the Play screen never opened.
   if (name !== 'AbortError') return failed('sheet', name === 'NotSupportedError' ? 'billing_unavailable' : 'unknown', name, errText(e))
   if (offline()) return failed('sheet', 'network', name, 'offline')
+  // The browser refused before any payment screen: another request is still open
+  // (this app or another one in the same browser), or the screen shut at once.
+  // Nobody cancels in under a second, so neither is a cancel.
+  if (/already showing/i.test(errText(e))) return failed('sheet', 'request_busy', name, `${ms} ms: ${errText(e)}`)
+  if (ms < 1000) return failed('sheet', 'closed_at_once', name, `${ms} ms: ${errText(e)}`)
   // Older Android app: the store only said "aborted". Counted as a cancel, marked unconfirmed.
   return { ok: false, kind: 'cancelled', confirmed: false, failure: 'abort_unclassified', code: name, step: 'sheet', detail: errText(e), env: '', seconds: 0 }
 }

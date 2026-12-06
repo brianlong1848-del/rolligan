@@ -26,6 +26,7 @@ export default function Paywall({ onUnlocked, onClose }) {
       case 'network': return t('No connection. Check your internet and try again.')
       case 'already_owned': return t('Google Play says this account already owns the unlock. Tap Restore purchase.')
       case 'timeout': return t('Google Play didn’t answer. Try again in a moment.')
+      case 'request_busy': return t('Google Play is still busy with another purchase. Close the app completely, open it again and try once more.')
       case 'verify_failed': return t('Google Play couldn’t confirm the purchase. Tap Try again. You won’t be charged twice.')
       default: return t('Google Play couldn’t complete the purchase. You weren’t charged.')
     }
