@@ -46,7 +46,13 @@ export function hostingAvailable() {
 
 /** On launch inside the app: silently restore Pro from the Google account. */
 export async function refreshEntitlement() {
-  if (isPro() || !isPlayBillingAvailable()) return isPro()
+  if (!isPlayBillingAvailable()) return isPro()
+  // Also when already unlocked, once per page load: the server acknowledges a
+  // purchase Google hasn't had acknowledged yet (it refunds after three days),
+  // and a purchase that was pending or unconfirmed unlocks without Restore.
+  if (isPro() && synced) return true
+  synced = true
   if (await restoreProFromPlay()) markPro()
   return isPro()
 }
+let synced = false

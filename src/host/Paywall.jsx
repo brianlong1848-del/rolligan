@@ -11,20 +11,38 @@ export default function Paywall({ onUnlocked, onClose }) {
   const price = usePlayPrice()
   const [busy, setBusy] = useState(false)
   const [msg, setMsg] = useState('')
+  const [retry, setRetry] = useState(false)
+  const [detail, setDetail] = useState('')
   const available = isPlayBillingAvailable()
 
 
+  // FEAT-ROL-033: a failure reads differently from a cancel, and offers Try again.
+  function outcomeMessage(r) {
+    if (r.kind === 'pending') return t('Your payment is pending. Rolligan unlocks as soon as Google confirms it.')
+    if (r.kind === 'cancelled') return r.confirmed ? t('No charge — maybe next time.') : t('The purchase didn’t finish. You weren’t charged.')
+    switch (r.failure) {
+      case 'billing_unavailable': return t('Google Play isn’t available on this device right now. You weren’t charged.')
+      case 'item_unavailable': return t('The unlock isn’t available on Google Play for this account right now.')
+      case 'network': return t('No connection. Check your internet and try again.')
+      case 'already_owned': return t('Google Play says this account already owns the unlock. Tap Restore purchase.')
+      case 'verify_failed': return t('Google Play couldn’t confirm the purchase. Tap Try again. You won’t be charged twice.')
+      default: return t('Google Play couldn’t complete the purchase. You weren’t charged.')
+    }
+  }
   async function buy() {
-    setBusy(true); setMsg('')
+    setBusy(true); setMsg(''); setRetry(false); setDetail('')
     const r = await buyProWithPlay()
     setBusy(false)
-    if (r.ok) { markPro(); onUnlocked(r.restored) }
-    else if (r.reason === 'cancelled') setMsg(t('No charge — maybe next time.'))
-    else if (r.reason === 'unavailable') setMsg(t('Google Play purchases are only available inside the Rolligan app on Android.'))
-    else setMsg(r.message ? t('Purchase didn’t go through: {0}. Try again.', r.message) : t('Purchase didn’t go through. Try again.'))
+    if (r.ok) { markPro(); onUnlocked(r.restored); return }
+    setMsg(outcomeMessage(r))
+    if (r.kind === 'failed' || (r.kind === 'cancelled' && !r.confirmed)) {
+      setRetry(true)
+      // No events table here: the code on screen is what a tester reads back.
+      if (r.kind === 'failed') setDetail([r.failure, r.code, r.step, r.env].filter(Boolean).join(' · '))
+    }
   }
   async function restore() {
-    setBusy(true); setMsg('')
+    setBusy(true); setMsg(''); setRetry(false); setDetail('')
     const owned = await restoreProFromPlay()
     setBusy(false)
     if (owned) { markPro(); onUnlocked(true) }
@@ -56,7 +74,9 @@ export default function Paywall({ onUnlocked, onClose }) {
         </button>
         <button style={P.secondary} disabled={busy} onClick={restore}>{t('Restore purchase')}</button>
         {!available && <div style={P.note}>{t('Purchases happen through Google Play inside the Rolligan Android app.')}</div>}
-        {msg && <div style={{ ...P.note, color: C.orange }}>{msg}</div>}
+        {msg && <div style={{ ...P.note, color: C.orange }} role="status">{msg}</div>}
+        {retry && !busy && <button style={P.secondary} onClick={buy}>{t('Try again')}</button>}
+        {detail && <div style={{ ...P.note, fontSize: 10, opacity: 0.7, wordBreak: 'break-word' }}>{detail}</div>}
         <button style={P.link} onClick={onClose}>{t('Not now')}</button>
         <div style={P.note}>{t('Joining a friend’s game is always free.')}</div>
       </div>
