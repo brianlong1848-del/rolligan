@@ -171,3 +171,26 @@ test('Back, then Join again with the same code works', async () => {
   await until(() => second.seen.state.pot === h.game.pot, 2000, 'live after rejoin')
   second.link.stop(); h.host.stop(); await srv.close()
 })
+
+test('a re-sent bank lands in its own round only, and the recap says whether it moves on by itself', async () => {
+  const srv = startFakeRealtime()
+  const h = mkHost(srv, 'GGGG'); await sleep(300)
+  const a = mkJoiner(srv, 'GGGG', 1, 'Ana')
+  await until(() => seated(a, 1), 3000, 'seated')
+  for (let i = 0; i < 3; i++) h.game.roll({ a: 3, b: 5 })
+  await until(() => a.seen.state.bankingOpen, 2000, 'banking open')
+  const round = h.game.roundNumber
+  a.link.send('bank', { round: round + 1 })            // a late copy from another round
+  await sleep(500)
+  assert.equal(h.game.hasBanked(ID(1)), false, 'wrong round: ignored')
+  a.link.send('bank', { round }); a.link.send('bank', { round })   // re-sends are harmless
+  await until(() => h.game.hasBanked(ID(1)), 2000, 'banked')
+  const score = h.game.players.find((p) => p.id === ID(1)).score
+  h.game.roll({ a: 3, b: 4 })                           // bust → recap, timer running
+  await until(() => a.seen.state.roundPhase === 'roundOver', 2000, 'recap')
+  assert.equal(a.seen.state.autoNext, true)
+  h.game.advanceRound(); h.game.undo()                  // banker undoes back onto the recap
+  await until(() => a.seen.state.roundPhase === 'roundOver' && a.seen.state.autoNext === false, 2000, 'recap waits')
+  assert.equal(h.game.players.find((p) => p.id === ID(1)).score, score)
+  a.link.stop(); h.host.stop(); await srv.close()
+})

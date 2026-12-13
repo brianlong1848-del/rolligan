@@ -38,6 +38,9 @@ export function roomStateFrom(game, code, rev) {
     // House rules, so joiners label the safe phase with the real numbers.
     safeRolls: game.config.safeRolls,
     safeSevenBonus: game.config.safeSevenBonus,
+    // True while the recap will move on by itself; false when it waits for the banker
+    // (last round, or the banker undid back onto a recap).
+    autoNext: game.autoAdvancePending,
   }
   if (game.currentRollerID) state.currentRollerId = game.currentRollerID
   return state

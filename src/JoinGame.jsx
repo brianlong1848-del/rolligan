@@ -240,7 +240,15 @@ function JoinGameWeb() {
     l.start()
   }
 
-  function bank() { link.current?.send('bank') }
+  // A bank tapped while the banker's phone is away used to vanish. Keep it
+  // pending and re-send until a snapshot shows it landed or the round is over.
+  // The round number rides along so the host drops one that arrives too late.
+  const [pendingBank, setPendingBank] = useState(null)   // null | round number
+  function bank() {
+    if (!game) return
+    setPendingBank(game.round)
+    link.current?.send('bank', { round: game.round })
+  }
 
   // Virtual dice: ask the host to roll for our seat. The host only honors it
   // when it's actually our turn, so a stray tap can never roll out of turn.
@@ -259,6 +267,14 @@ function JoinGameWeb() {
 
   const me = game?.players?.find((p) => p.id === playerId.current)
   const canBank = game?.bankingOpen && me?.status === 'in'
+  const bankSettled = pendingBank != null && (!game || game.phase === 'finished' || game.round !== pendingBank
+    || game.roundPhase === 'roundOver' || me?.status !== 'in')
+  useEffect(() => {
+    if (pendingBank == null) return
+    if (bankSettled) { setPendingBank(null); return }
+    const timer = setInterval(() => link.current?.send('bank', { round: pendingBank }), 2500)
+    return () => clearInterval(timer)
+  }, [pendingBank, bankSettled])
 
   return (
     <PhotosCtx.Provider value={photos}>
@@ -280,7 +296,7 @@ function JoinGameWeb() {
       {stage === 'live' && game && (
         game.phase === 'finished'
           ? <Results game={game} meId={playerId.current} />
-          : <LiveGame game={game} me={me} canBank={canBank} bank={bank} roll={roll}
+          : <LiveGame game={game} me={me} canBank={canBank && pendingBank == null} banking={pendingBank != null && !bankSettled} bank={bank} roll={roll}
               enterRoll={enterRoll} enterDoubles={enterDoubles} />
       )}
     </div>
@@ -381,7 +397,7 @@ function RoundRecap({ game, meId }) {
             </div>
           ))}
         </div>
-        <div style={{ color: C.inkDim, fontSize: 12, marginTop: 12 }}>{game.round >= game.totalRounds ? t('Waiting for the banker…') : t('Next round starting…')}</div>
+        <div style={{ color: C.inkDim, fontSize: 12, marginTop: 12 }}>{(game.autoNext === false || game.round >= game.totalRounds) ? t('Waiting for the banker…') : t('Next round starting…')}</div>
       </div>
     </div>
   )
@@ -415,7 +431,7 @@ function Keypad({ safe, bonus = 70, onEnter, onDoubles }) {
   )
 }
 
-function LiveGame({ game, me, canBank, bank, roll, enterRoll, enterDoubles }) {
+function LiveGame({ game, me, canBank, banking, bank, roll, enterRoll, enterDoubles }) {
   // Once you bank (or bust out) you're done for the round — the turn passes on.
   // But the host owns roller advancement, and when it banks a batch that happens
   // to include the current roller it can leave currentRollerId pointing at that
@@ -617,6 +633,7 @@ function LiveGame({ game, me, canBank, bank, roll, enterRoll, enterDoubles }) {
       <button style={{ ...S.bank, opacity: canBank ? 1 : 0.35, marginTop: (myRoll || myKeypad) ? 0 : 'auto' }}
         disabled={!canBank} onClick={bank}>
         {me?.status === 'banked' ? t('BANKED ✓')
+          : banking ? t('BANKING…')
           : game.bankingOpen ? t('BANK · lock in {0}', game.pot)
           : (game.safeRolls ?? 3) === 1 ? t('BANK OPENS AFTER 1 ROLL') : t('BANK OPENS AFTER {0} ROLLS', game.safeRolls ?? 3)}
       </button>

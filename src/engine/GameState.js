@@ -314,6 +314,8 @@ export class GameState {
     }, this.roundSummary.busted ? AUTO_ADVANCE_BUST_MS : AUTO_ADVANCE_MS)
   }
 
+  get autoAdvancePending() { return !!this._autoAdvance }
+
   _cancelAutoAdvance() {
     if (this._autoAdvance) { clearTimeout(this._autoAdvance); this._autoAdvance = null }
   }

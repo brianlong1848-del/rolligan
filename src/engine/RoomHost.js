@@ -88,7 +88,9 @@ export class RoomHost {
       const id = pid(payload); if (id) this._apply({ kind: 'join', id, name: String(payload.name ?? '') })
     })
     ch.on('broadcast', { event: 'bank' }, ({ payload }) => {
-      const id = pid(payload); if (id) this._apply({ kind: 'bank', id })
+      // `round` (optional): a bank re-sent by a phone that was cut off must never
+      // land in a later round at a different pot.
+      const id = pid(payload); if (id) this._apply({ kind: 'bank', id, round: payload?.round })
     })
     ch.on('broadcast', { event: 'leave' }, ({ payload }) => {
       const id = pid(payload); if (id) this._apply({ kind: 'leave', id })
@@ -269,6 +271,7 @@ export class RoomHost {
         break
       }
       case 'bank':
+        if (Number.isInteger(intent.round) && intent.round !== game.roundNumber) break
         game.bank([id])
         break
       case 'leave':
