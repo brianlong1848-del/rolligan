@@ -303,6 +303,10 @@ export class GameState {
   _scheduleAutoAdvance() {
     this._cancelAutoAdvance()
     if (this.roundPhase !== RoundPhase.roundOver || !this.roundSummary) return
+    // The last round never moves on by itself: once the winner screen is up the
+    // game is over (and saved to history in the apps), so a mistyped 7 or bank
+    // must still be fixable here. The banker taps SEE RESULTS.
+    if (this.roundSummary.isLastRound) return
     const scheduledRound = this.roundIndex
     this._autoAdvance = setTimeout(() => {
       this._autoAdvance = null
@@ -445,6 +449,7 @@ export class GameState {
 
   _topScorers() {
     const top = Math.max(0, ...this.players.map((p) => p.score))
+    if (top <= 0) return []   // nobody scored (game ended early at 0–0): no winner
     return this.players.filter((p) => p.score === top).map((p) => p.id)
   }
 

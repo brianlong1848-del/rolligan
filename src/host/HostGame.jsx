@@ -631,17 +631,18 @@ function RosterSheet({ game, host, onClose }) {
 function Results({ game, host, onNewGame, onPlayAgain }) {
   const sorted = [...game.players].sort((a, b) => b.score - a.score)
   const top = sorted[0]?.score ?? 0
-  const winners = sorted.filter((p) => p.score === top)
+  const winners = top > 0 ? sorted.filter((p) => p.score === top) : []   // 0–0: no winner
   useEffect(() => {
+    if (winners.length === 0) { announce(t('Game over. Nobody scored.')); return }
     playSound('win')
     announce(t(winners.length > 1 ? '{0} win with {1} points' : '{0} wins with {1} points',
       winners.map((p) => p.name).join(t(' and ')), top))
   }, []) // eslint-disable-line react-hooks/exhaustive-deps
   return (
     <div style={{ ...S.card, minHeight: '100dvh', justifyContent: 'center', padding: 24, overflow: 'hidden' }}>
-      <Confetti extra={['🏆', '👑']} />
+      {winners.length > 0 && <Confetti extra={['🏆', '👑']} />}
       <div className="win-trophy" style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', lineHeight: 1 }}>
-        <span aria-hidden="true" style={{ fontSize: 40, marginBottom: -8, zIndex: 1 }}>👑</span>
+        <span aria-hidden="true" style={{ fontSize: 40, marginBottom: -8, zIndex: 1 }}>{winners.length ? '👑' : '🎲'}</span>
         <span style={{ display: 'flex' }}>
           {winners.map((p, i) => (
             <span key={p.id} style={{ marginLeft: i ? -24 : 0 }}>
@@ -650,17 +651,17 @@ function Results({ game, host, onNewGame, onPlayAgain }) {
           ))}
         </span>
       </div>
-      <div style={{ ...S.eyebrow, fontSize: 12 }}>{winners.length > 1 ? t('WINNERS') : t('WINNER')}</div>
-      <h1 className="win-name" style={{ ...S.wordmark, fontSize: 42, margin: '2px 0 0' }}>{winners.map((p) => p.name).join(' & ')}</h1>
-      <div style={{ color: C.mint, textAlign: 'center', fontWeight: 700 }}>{t('with {0} points', top)} · {t('biggest pot {0}', game.biggestPot)}</div>
+      <div style={{ ...S.eyebrow, fontSize: 12 }}>{winners.length > 1 ? t('WINNERS') : winners.length ? t('WINNER') : t('GAME OVER')}</div>
+      <h1 className="win-name" style={{ ...S.wordmark, fontSize: 42, margin: '2px 0 0' }}>{winners.length ? winners.map((p) => p.name).join(' & ') : t('NO WINNER')}</h1>
+      <div style={{ color: C.mint, textAlign: 'center', fontWeight: 700 }}>{winners.length ? `${t('with {0} points', top)} · ${t('biggest pot {0}', game.biggestPot)}` : t('Nobody scored')}</div>
       <div style={{ display: 'grid', gap: 6, marginTop: 8, maxHeight: '36dvh', overflowY: 'auto' }}>
         {sorted.map((p, idx) => (
           <div key={p.id} className="recap-row" style={{ ...S.recapRow, animationDelay: `${0.5 + idx * 0.09}s`,
-            background: C.panelMuted, color: p.score === top ? C.ink : C.inkDim }}>
+            background: C.panelMuted, color: top > 0 && p.score === top ? C.ink : C.inkDim }}>
             <span style={{ ...S.rank, background: idx === 0 ? C.orange : C.inkDim }}>{idx + 1}</span>
-            <Avatar id={p.id} name={p.name} color={colorFor(game.players, p.id)} size={26} ring={p.score === top ? C.gold : null} />
-            <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{p.score === top ? '👑 ' : ''}{p.name}</span>
-            <span style={{ marginLeft: 'auto', fontWeight: 800, color: p.score === top ? C.orange : C.inkDim }}>{p.score}</span>
+            <Avatar id={p.id} name={p.name} color={colorFor(game.players, p.id)} size={26} ring={top > 0 && p.score === top ? C.gold : null} />
+            <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{top > 0 && p.score === top ? '👑 ' : ''}{p.name}</span>
+            <span style={{ marginLeft: 'auto', fontWeight: 800, color: top > 0 && p.score === top ? C.orange : C.inkDim }}>{p.score}</span>
           </div>
         ))}
       </div>

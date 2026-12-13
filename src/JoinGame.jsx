@@ -381,7 +381,7 @@ function RoundRecap({ game, meId }) {
             </div>
           ))}
         </div>
-        <div style={{ color: C.inkDim, fontSize: 12, marginTop: 12 }}>{t('Next round starting…')}</div>
+        <div style={{ color: C.inkDim, fontSize: 12, marginTop: 12 }}>{game.round >= game.totalRounds ? t('Waiting for the banker…') : t('Next round starting…')}</div>
       </div>
     </div>
   )
@@ -692,9 +692,10 @@ function Leaderboard({ game, meId }) {
 function Results({ game, meId }) {
   const sorted = [...game.players].sort((a, b) => b.score - a.score)
   const top = sorted[0]?.score ?? 0
-  const winners = sorted.filter((p) => p.score === top)
+  const winners = top > 0 ? sorted.filter((p) => p.score === top) : []   // 0–0: no winner
   const iWon = winners.some((p) => p.id === meId)
   useEffect(() => {   // FEAT-ROL-028/029
+    if (winners.length === 0) { announce(t('Game over. Nobody scored.')); return }
     playSound('win')
     announce(t(winners.length > 1 ? '{0} win with {1} points' : '{0} wins with {1} points',
       winners.map((p) => p.name).join(t(' and ')), top))
@@ -703,9 +704,9 @@ function Results({ game, meId }) {
     <div style={{ ...S.card, height: '100dvh', boxSizing: 'border-box',
       overflow: 'hidden', justifyContent: 'center', padding: '24px',
       display: 'flex', flexDirection: 'column', gap: 10 }}>
-      <Confetti extra={iWon ? ['🏆', '👑', '🎉'] : []} />
+      {winners.length > 0 && <Confetti extra={iWon ? ['🏆', '👑', '🎉'] : []} />}
       <div className="win-trophy" style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', lineHeight: 1 }}>
-        <span aria-hidden="true" style={{ fontSize: 40, marginBottom: -8, zIndex: 1 }}>👑</span>
+        <span aria-hidden="true" style={{ fontSize: 40, marginBottom: -8, zIndex: 1 }}>{winners.length ? '👑' : '🎲'}</span>
         <span style={{ display: 'flex' }}>
           {winners.map((p, i) => (
             <span key={p.id} style={{ marginLeft: i ? -24 : 0 }}>
@@ -715,12 +716,12 @@ function Results({ game, meId }) {
           ))}
         </span>
       </div>
-      <div style={{ ...S.eyebrow, fontSize: 12 }}>{winners.length > 1 ? t('WINNERS') : t('WINNER')}</div>
+      <div style={{ ...S.eyebrow, fontSize: 12 }}>{winners.length > 1 ? t('WINNERS') : winners.length ? t('WINNER') : t('GAME OVER')}</div>
       <h1 className="win-name" style={{ ...S.wordmark, fontSize: 44, margin: '2px 0 0' }}>
-        {winners.map((p) => p.name).join(' & ')}
+        {winners.length ? winners.map((p) => p.name).join(' & ') : t('NO WINNER')}
       </h1>
       <div style={{ color: C.mint, textAlign: 'center', fontWeight: 700 }}>
-        {t('with {0} points', top)}{iWon ? ` — ${t('that’s you!')} 🎉` : ''}
+        {winners.length ? t('with {0} points', top) : t('Nobody scored')}{iWon ? ` — ${t('that’s you!')} 🎉` : ''}
       </div>
       <div style={{ flex: '0 1 auto', minHeight: 0, overflowY: 'auto',
         display: 'grid', gap: 6, marginTop: 8 }}>
@@ -728,19 +729,19 @@ function Results({ game, meId }) {
           <div key={p.id} className="recap-row" style={{ ...S.resultRow,
             animationDelay: `${0.5 + idx * 0.09}s`, marginBottom: 0,
             border: `1.5px solid ${p.id === meId ? C.orange : 'transparent'}`,
-            color: p.score === top ? C.ink : C.inkDim }}>
+            color: top > 0 && p.score === top ? C.ink : C.inkDim }}>
             <span style={{ display: 'flex', alignItems: 'center', gap: 8, minWidth: 0 }}>
               <span style={{ width: 22, height: 22, borderRadius: 999, flex: 'none',
                 display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
                 color: C.charcoal, fontWeight: 800, fontSize: 12,
                 background: idx === 0 ? C.orange : C.inkDim }}>{idx + 1}</span>
               <Avatar id={p.id} name={p.name} color={colorFor(game, p.id)} size={28}
-                ring={p.score === top ? '#F5C24B' : null} />
+                ring={top > 0 && p.score === top ? '#F5C24B' : null} />
               <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                {p.score === top ? '👑 ' : ''}{p.id === meId ? t('{0} (you)', p.name) : p.name}
+                {top > 0 && p.score === top ? '👑 ' : ''}{p.id === meId ? t('{0} (you)', p.name) : p.name}
               </span>
             </span>
-            <span style={{ fontWeight: 800, color: p.score === top ? C.orange : C.inkDim }}>{p.score}</span>
+            <span style={{ fontWeight: 800, color: top > 0 && p.score === top ? C.orange : C.inkDim }}>{p.score}</span>
           </div>
         ))}
       </div>
