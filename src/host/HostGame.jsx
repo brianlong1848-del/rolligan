@@ -13,7 +13,7 @@ import { makeConfig, DiceMode, ScoreEntry, MAX_PLAYERS, MIN_ROUNDS, MAX_ROUNDS,
   DEFAULT_SAFE_SEVEN_BONUS } from '../engine/GameConfig.js'
 import { makePlayer, RosterStore } from '../engine/Player.js'
 import { C, PhotosCtx, colorFor, squareJpeg, wireFromDataUrl } from '../ui/shared.js'
-import { Avatar, Die, Confetti, RoundMeter, RoundSplash } from '../ui/components.jsx'
+import { Avatar, Die, Confetti, RoundMeter, RoundSplash, RaceForFirst } from '../ui/components.jsx'
 import { playSound, announce, rolledPhrase, rollPhrase, useSoundsOn, setSoundsOn } from '../ui/feedback.js'
 import { hostingAvailable, canStartGame, recordGameStarted, freeGamesLeft, isPro,
   refreshEntitlement } from '../billing/entitlement.js'
@@ -21,6 +21,7 @@ import { useObservable } from './useObservable.js'
 import { saveHostGame, loadHostGame, clearHostGame } from './hostSave.js'
 import { useKeepAwake } from '../ui/awake.js'
 import { setLiveGame } from '../fresh.js'
+import { raceForFirst } from '../engine/standing.js'
 import Paywall from './Paywall.jsx'
 import { supabase } from '../supabaseClient.js'
 import { usePlayPrice } from '../billing/usePlayPrice.js'
@@ -373,13 +374,14 @@ function Board({ game, host, onQuit }) {
 
       {roller && (
         <div style={{ ...S.rollerBanner, background: `${rollerColor}24`, borderColor: rollerColor }}>
-          <Avatar id={roller.id} name={roller.name} color={rollerColor} size={46} ring={rollerColor} />
+          <Avatar id={roller.id} name={roller.name} color={rollerColor} size={56} ring={rollerColor} />
           <span style={{ minWidth: 0 }}>
             <div style={{ fontSize: 19, fontWeight: 800, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{roller.name}</div>
             <div style={{ fontSize: 10, fontWeight: 800, letterSpacing: 1.5, color: rollerColor }}>
               {virtual ? t('UP TO ROLL · THEIR PHONE OR YOURS') : game.config.scoreEntry === ScoreEntry.eachRoller ? t('ROLLS, THEN ENTERS ON THEIR PHONE') : t('UP TO ROLL')}
             </div>
           </span>
+          <RaceForFirst race={raceForFirst(game.players, roller.id, game.pot)} canBank={game.bankingOpen} color={rollerColor} />
         </div>
       )}
 
@@ -438,7 +440,7 @@ function PlayerRows({ game }) {
             style={{ ...S.lbRow, opacity: active ? 1 : 0.5,
             background: isRoller ? `${color}1f` : C.panelMuted, border: `1.5px solid ${isRoller ? color : 'transparent'}` }}>
             <span style={{ ...S.rank, background: idx === 0 ? C.orange : C.inkDim }}>{idx + 1}</span>
-            <Avatar id={p.id} name={p.name} color={color} size={26} ring={isRoller ? color : null} />
+            <Avatar id={p.id} name={p.name} color={color} size={40} ring={isRoller ? color : null} />
             <span style={{ fontWeight: 600, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
               {isRoller ? '🎲 ' : ''}{p.name}
             </span>
@@ -714,7 +716,7 @@ const S = {
   diceRow: { display: 'flex', gap: 14, justifyContent: 'center', padding: '2px 0' },
   potLabel: { textAlign: 'center', color: C.inkDim, fontSize: 10, letterSpacing: 1.6, fontWeight: 600 },
   pot: { textAlign: 'center', color: C.orange, fontWeight: 800, lineHeight: 1 },
-  lbRow: { display: 'flex', alignItems: 'center', gap: 8, padding: '6px 10px', borderRadius: 11, fontSize: 14, minHeight: 40 },
+  lbRow: { display: 'flex', alignItems: 'center', gap: 8, padding: '6px 10px', borderRadius: 11, fontSize: 14, minHeight: 52 },
   rank: { width: 22, height: 22, borderRadius: 999, flex: 'none', display: 'inline-flex', alignItems: 'center',
     justifyContent: 'center', color: C.charcoal, fontWeight: 800, fontSize: 12 },
   bankBtn: { background: C.mint, color: C.charcoal, border: 'none', borderRadius: 999, padding: '7px 12px',

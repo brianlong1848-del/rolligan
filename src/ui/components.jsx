@@ -113,3 +113,24 @@ export function RoundSplash({ round, total }) {
     </div>
   )
 }
+
+// The roller's race for first place, on the right of the up-to-roll banner
+// (FEAT-ROL-037). `race` comes from engine/standing.js; `canBank` adds what
+// banking the pot right now would leave them short.
+export function RaceForFirst({ race, canBank, color }) {
+  if (!race) return null
+  const n = (v) => v.toLocaleString()
+  const label = race.need ? t('TO TAKE #1') : race.tied ? t('TIED FOR #1') : t('IN 1ST PLACE')
+  const big = race.need ? n(race.need) : race.ahead ? `+${n(race.ahead)}` : '='
+  const sub = !race.need || !canBank ? null
+    : race.short === 0 ? t('THIS POT DOES IT ✓') : t('{0} SHORT WITH THIS POT', n(race.short))
+  return (
+    <span role="note" aria-label={`${label} ${big}${sub ? `, ${sub}` : ''}`}
+      style={{ marginLeft: 'auto', flex: 'none', textAlign: 'right', lineHeight: 1.1 }}>
+      <div style={{ fontSize: 9, fontWeight: 800, letterSpacing: 1.4, color }}>{label}</div>
+      <div style={{ fontSize: 22, fontWeight: 900 }}>{big}</div>
+      {sub && <div style={{ fontSize: 9, fontWeight: 800, letterSpacing: 0.6,
+        color: race.short === 0 ? '#4ECDC4' : 'rgba(255,255,255,0.6)' }}>{sub}</div>}
+    </span>
+  )
+}

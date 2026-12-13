@@ -5,13 +5,14 @@
 import { useEffect, useRef, useState } from 'react'
 import { supabase } from './supabaseClient.js'
 import { C, PhotosCtx, newId, squareJpeg, wireFromDataUrl, colorFor as colorForPlayers } from './ui/shared.js'
-import { Avatar, Die, Confetti, RoundMeter, RoundSplash } from './ui/components.jsx'
+import { Avatar, Die, Confetti, RoundMeter, RoundSplash, RaceForFirst } from './ui/components.jsx'
 import { playSound, announce, rolledPhrase, rollPhrase, useSoundsOn, setSoundsOn } from './ui/feedback.js'
 import { t, oncePrice } from './i18n.js'
 import { JoinLink } from './engine/JoinLink.js'
 import { useKeepAwake } from './ui/awake.js'
 import { setLiveGame } from './fresh.js'
 import { PENDING_KEY, pendingJoinCode } from './ui/pending.js'
+import { raceForFirst } from './engine/standing.js'
 
 const APP_STORE_URL = 'https://apps.apple.com/us/app/rolligan/id6774974562'
 // Google Play (live 2026-11-07). Joiners are the free distribution channel:
@@ -575,7 +576,7 @@ function LiveGame({ game, me, canBank, bank, roll, enterRoll, enterDoubles }) {
           background: `${rollerColor}24`, borderColor: rollerColor }}>
           <span className={myTurn ? 'rol-avatar-pulse' : ''}>
             <Avatar id={roller.id} name={roller.name} color={rollerColor}
-              size={myTurn ? (myKeypad ? 48 : 64) : 46} ring={rollerColor} ringWidth={myTurn ? 3 : 2} />
+              size={myTurn ? (myKeypad ? 48 : 64) : 56} ring={rollerColor} ringWidth={myTurn ? 3 : 2} />
           </span>
           <span style={{ minWidth: 0 }}>
             <div style={{ fontSize: 19, fontWeight: 800,
@@ -587,6 +588,7 @@ function LiveGame({ game, me, canBank, bank, roll, enterRoll, enterDoubles }) {
               {myRoll ? t('THE DICE ARE IN YOUR HAND') : myKeypad ? t('ROLL, THEN TAP YOUR TOTAL') : t('UP TO ROLL')}
             </div>
           </span>
+          <RaceForFirst race={raceForFirst(game.players, roller.id, game.pot)} canBank={game.bankingOpen} color={rollerColor} />
         </div>
       )}
 
@@ -625,7 +627,7 @@ function LiveGame({ game, me, canBank, bank, roll, enterRoll, enterDoubles }) {
 // Live leaderboard: rows keep a stable DOM identity (keyed by player) and are
 // POSITIONED by rank via translateY — so when a bank shuffles the standings,
 // rows visibly glide up and down to their new spots.
-const LB_ROW = 44
+const LB_ROW = 58   // 40 px photos: big enough to tell who is who (Brian, 2026-12-12)
 function Leaderboard({ game, meId }) {
   const ranked = [...game.players].sort((a, b) => b.score - a.score)
   const rankOf = {}
@@ -665,7 +667,7 @@ function Leaderboard({ game, meId }) {
               display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
               color: C.charcoal, fontWeight: 800, fontSize: 12,
               background: rank === 0 ? C.orange : C.inkDim }}>{rank + 1}</span>
-            <Avatar id={p.id} name={p.name} color={isMe ? C.orange : rollerColor} size={26}
+            <Avatar id={p.id} name={p.name} color={isMe ? C.orange : rollerColor} size={40}
               ring={isRoller ? rollerColor : null} />
             <span style={{ fontWeight: isMe ? 800 : 600, minWidth: 0,
               overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>

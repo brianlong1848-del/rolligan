@@ -6,6 +6,11 @@
 // es-ES holds only what differs from es (falls back to es).
 export const GAME_LOCALES = {
  "de": {
+  "TO TAKE #1": "BIS PLATZ 1",
+  "TIED FOR #1": "GLEICHAUF AUF PLATZ 1",
+  "IN 1ST PLACE": "AUF PLATZ 1",
+  "THIS POT DOES IT ✓": "DIESER POTT REICHT ✓",
+  "{0} SHORT WITH THIS POT": "MIT DIESEM POTT FEHLEN {0}",
   "PLAY ON ANDROID": "AUF ANDROID SPIELEN",
   "Get the free Rolligan app to join this game.": "Hol dir die kostenlose Rolligan-App, um mitzuspielen.",
   "GET ROLLIGAN — GOOGLE PLAY": "ROLLIGAN LADEN — GOOGLE PLAY",
@@ -229,6 +234,11 @@ export const GAME_LOCALES = {
   "one payment": "einmalig"
  },
  "fr": {
+  "TO TAKE #1": "POUR PASSER 1er",
+  "TIED FOR #1": "À ÉGALITÉ EN TÊTE",
+  "IN 1ST PLACE": "EN TÊTE",
+  "THIS POT DOES IT ✓": "CETTE CAGNOTTE SUFFIT ✓",
+  "{0} SHORT WITH THIS POT": "IL MANQUE {0} AVEC CETTE CAGNOTTE",
   "PLAY ON ANDROID": "JOUER SUR ANDROID",
   "Get the free Rolligan app to join this game.": "Télécharge l'appli gratuite Rolligan pour rejoindre cette partie.",
   "GET ROLLIGAN — GOOGLE PLAY": "OBTENIR ROLLIGAN — GOOGLE PLAY",
@@ -452,6 +462,11 @@ export const GAME_LOCALES = {
   "one payment": "un seul paiement"
  },
  "es": {
+  "TO TAKE #1": "PARA SER N.º 1",
+  "TIED FOR #1": "EMPATE EN EL N.º 1",
+  "IN 1ST PLACE": "EN 1.er LUGAR",
+  "THIS POT DOES IT ✓": "CON ESTE POZO ALCANZA ✓",
+  "{0} SHORT WITH THIS POT": "CON ESTE POZO FALTAN {0}",
   "PLAY ON ANDROID": "JUGAR EN ANDROID",
   "Get the free Rolligan app to join this game.": "Consigue la app gratuita de Rolligan para unirte a esta partida.",
   "GET ROLLIGAN — GOOGLE PLAY": "CONSEGUIR ROLLIGAN — GOOGLE PLAY",
@@ -675,6 +690,8 @@ export const GAME_LOCALES = {
   "one payment": "un solo pago"
  },
  "es-ES": {
+  "THIS POT DOES IT ✓": "CON ESTE BOTE LLEGA ✓",
+  "{0} SHORT WITH THIS POT": "CON ESTE BOTE FALTAN {0}",
   "Live games aren’t configured yet.": "Las partidas en directo aún no están configuradas.",
   "Take a photo": "Hacer una foto",
   "Bust! A {0} wiped the pot": "¡Explotó! Un {0} se llevó el bote",

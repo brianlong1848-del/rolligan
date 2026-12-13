@@ -19,7 +19,7 @@ const until = async (fn, ms, what) => {
 }
 const clients = []
 const mkClient = (srv) => {
-  const c = createClient(srv.url(), 'test-key', { realtime: { ...REALTIME_OPTS, vsn: '1.0.0' } })
+  const c = createClient(srv.url(), 'test-key', { realtime: REALTIME_OPTS })
   clients.push(c)
   return c
 }
