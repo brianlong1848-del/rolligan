@@ -424,10 +424,13 @@ function Board({ game, host, onQuit }) {
 
 /** Everyone at the table; the banker checks players in at the current pot. */
 function PlayerRows({ game }) {
-  const ranked = [...game.players].sort((a, b) => b.score - a.score)
+  // Rows stay in turn order and never move, so the banker always finds a name
+  // in the same place (Brian, 2026-12-13). The badge still shows the standing.
+  const rankOf = (p) => 1 + game.players.filter((o) => o.score > p.score).length
   return (
     <div style={{ flex: '1 1 auto', minHeight: 0, overflowY: 'auto', display: 'grid', gap: 6, alignContent: 'start' }}>
-      {ranked.map((p, idx) => {
+      {game.players.map((p) => {
+        const rank = rankOf(p)
         const banked = game.hasBanked(p.id)
         const active = game.isActive(p.id)
         const isRoller = p.id === game.currentRollerID && active
@@ -435,11 +438,11 @@ function PlayerRows({ game }) {
         const canBank = game.bankingOpen && active
         return (
           <div key={p.id} role="group"
-            aria-label={t('{0}, rank {1}, {2} points, {3}', p.name, idx + 1, p.score,
+            aria-label={t('{0}, rank {1}, {2} points, {3}', p.name, rank, p.score,
               banked ? t('banked {0} this round', game.bankedAmount(p.id)) : isRoller ? t('rolling') : active ? t('still in') : t('out this round'))}
             style={{ ...S.lbRow, opacity: active ? 1 : 0.5,
             background: isRoller ? `${color}1f` : C.panelMuted, border: `1.5px solid ${isRoller ? color : 'transparent'}` }}>
-            <span style={{ ...S.rank, background: idx === 0 ? C.orange : C.inkDim }}>{idx + 1}</span>
+            <span style={{ ...S.rank, background: rank === 1 && p.score > 0 ? C.orange : C.inkDim }}>{rank}</span>
             <Avatar id={p.id} name={p.name} color={color} size={40} ring={isRoller ? color : null} />
             <span style={{ fontWeight: 600, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
               {isRoller ? '🎲 ' : ''}{p.name}
