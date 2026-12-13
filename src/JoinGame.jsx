@@ -390,7 +390,7 @@ function RoundRecap({ game, meId }) {
 // Real dice, "each roller enters": tap the total you rolled. Same keys as the
 // iOS RollKeypad: safe rolls show 2–12 (7 = +70, mint); danger shows 3–11
 // (7 = bust, orange) plus DOUBLES, since 2 and 12 can only be doubles.
-function Keypad({ safe, onEnter, onDoubles }) {
+function Keypad({ safe, bonus = 70, onEnter, onDoubles }) {
   const totals = safe ? [2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12] : [3, 4, 5, 6, 7, 8, 9, 10, 11]
   return (
     <div style={{ display: 'grid', gap: 8 }}>
@@ -400,7 +400,7 @@ function Keypad({ safe, onEnter, onDoubles }) {
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, minmax(0, 1fr))', gap: 8 }}>
         {totals.map((n) => (
           <button key={n} onClick={() => onEnter(n)}
-            aria-label={n === 7 ? `${t('Rolled {0}', 7)}, ${safe ? t('Adds 70 to the pot') : t('Busts the pot')}` : t('Rolled {0}', n)}
+            aria-label={n === 7 ? `${t('Rolled {0}', 7)}, ${safe ? t('Adds {0} to the pot', bonus) : t('Busts the pot')}` : t('Rolled {0}', n)}
             style={{ height: 44, borderRadius: 12, border: 'none',
             background: C.panel, fontWeight: 900, fontSize: 20, fontFamily: 'inherit',
             color: n === 7 ? (safe ? C.mint : C.orange) : C.ink }}>{n}</button>
@@ -537,7 +537,7 @@ function LiveGame({ game, me, canBank, bank, roll, enterRoll, enterDoubles }) {
             borderColor: C.mint, boxShadow: '0 0 40px rgba(78,205,196,0.45)' }}>
             <div style={{ fontSize: 38 }}>😇🎲</div>
             <div style={{ fontSize: 24, fontWeight: 800, color: C.mint, letterSpacing: 1 }}>{t('GOOD SEVEN!')}</div>
-            <div style={{ fontSize: 13, fontWeight: 600, color: C.ink }}>{t('the one 7 that loves you back — +70 to the pot')}</div>
+            <div style={{ fontSize: 13, fontWeight: 600, color: C.ink }}>{t('the one 7 that loves you back — +{0} to the pot', game.safeSevenBonus ?? 70)}</div>
             <div style={{ fontSize: 11, fontWeight: 700, color: C.inkDim, marginTop: 2 }}>{t('quick, bank that karma before it turns evil')} 😈</div>
             {sevenSplash === 'goodDoubles' && (
               <>
@@ -566,7 +566,7 @@ function LiveGame({ game, me, canBank, bank, roll, enterRoll, enterDoubles }) {
         background: game.inSafePhase ? 'rgba(78,205,196,0.12)' : 'rgba(255,107,53,0.12)',
         color: game.inSafePhase ? C.mint : C.orange }}>
         {game.inSafePhase
-          ? `${t('SAFE · 7 = +{0}', 70)} ${t('· {0} left', game.safeRollsRemaining)}`
+          ? `${t('SAFE · 7 = +{0}', game.safeSevenBonus ?? 70)} ${t('· {0} left', game.safeRollsRemaining)}`
           : t('DANGER · 7 BUSTS THE POT')}
       </div>
 
@@ -612,13 +612,13 @@ function LiveGame({ game, me, canBank, bank, roll, enterRoll, enterDoubles }) {
           🎲 {t('ROLL THE DICE')}
         </button>
       )}
-      {myKeypad && <Keypad safe={game.inSafePhase} onEnter={enterRoll} onDoubles={enterDoubles} />}
+      {myKeypad && <Keypad safe={game.inSafePhase} bonus={game.safeSevenBonus ?? 70} onEnter={enterRoll} onDoubles={enterDoubles} />}
 
       <button style={{ ...S.bank, opacity: canBank ? 1 : 0.35, marginTop: (myRoll || myKeypad) ? 0 : 'auto' }}
         disabled={!canBank} onClick={bank}>
         {me?.status === 'banked' ? t('BANKED ✓')
           : game.bankingOpen ? t('BANK · lock in {0}', game.pot)
-          : t('BANK OPENS AFTER 3 ROLLS')}
+          : (game.safeRolls ?? 3) === 1 ? t('BANK OPENS AFTER 1 ROLL') : t('BANK OPENS AFTER {0} ROLLS', game.safeRolls ?? 3)}
       </button>
     </div>
   )

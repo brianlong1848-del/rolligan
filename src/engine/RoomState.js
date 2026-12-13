@@ -35,6 +35,9 @@ export function roomStateFrom(game, code, rev) {
     sevenSplashSeq: game.sevenSplashSeq,
     sevenSplashDoubles: game.sevenSplashDoubles,
     scoreEntry: game.config.scoreEntry,
+    // House rules, so joiners label the safe phase with the real numbers.
+    safeRolls: game.config.safeRolls,
+    safeSevenBonus: game.config.safeSevenBonus,
   }
   if (game.currentRollerID) state.currentRollerId = game.currentRollerID
   return state

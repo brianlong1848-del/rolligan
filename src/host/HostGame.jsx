@@ -404,7 +404,7 @@ function Board({ game, host, onQuit }) {
           disabled={!game.canRoll} onClick={() => { navigator.vibrate?.(40); game.roll() }}
           aria-label={roller ? t('Roll the dice for {0}', roller.name) : t('Roll the dice')}>🎲 {t('ROLL THE DICE')}</button>
       ) : (
-        <Keypad safe={game.inSafePhase} enabled={game.canRoll}
+        <Keypad safe={game.inSafePhase} bonus={game.config.safeSevenBonus} enabled={game.canRoll}
           fallback={game.config.scoreEntry === ScoreEntry.eachRoller}
           onEnter={(t) => { navigator.vibrate?.(40); game.enterRoll(t) }}
           onDoubles={() => { navigator.vibrate?.(40); game.enterDoubles() }} />
@@ -458,7 +458,7 @@ function PlayerRows({ game }) {
 
 // Banker's keypad for real dice. Same keys as iOS: safe rolls 2–12 (7 = bonus,
 // mint); danger 3–11 (7 = bust, orange) plus DOUBLES, since 2 and 12 can only be doubles.
-function Keypad({ safe, enabled, fallback, onEnter, onDoubles }) {
+function Keypad({ safe, bonus = 70, enabled, fallback, onEnter, onDoubles }) {
   const totals = safe ? [2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12] : [3, 4, 5, 6, 7, 8, 9, 10, 11]
   return (
     <div style={{ display: 'grid', gap: 6, opacity: enabled ? 1 : 0.4, pointerEvents: enabled ? 'auto' : 'none' }}>
@@ -468,7 +468,7 @@ function Keypad({ safe, enabled, fallback, onEnter, onDoubles }) {
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(6, minmax(0, 1fr))', gap: 6 }}>
         {totals.map((n) => (
           <button key={n} onClick={() => onEnter(n)}
-            aria-label={n === 7 ? `${t('Rolled {0}', 7)}, ${safe ? t('Adds 70 to the pot') : t('Busts the pot')}` : t('Rolled {0}', n)} style={{ height: 42, borderRadius: 11, border: 'none',
+            aria-label={n === 7 ? `${t('Rolled {0}', 7)}, ${safe ? t('Adds {0} to the pot', bonus) : t('Busts the pot')}` : t('Rolled {0}', n)} style={{ height: 42, borderRadius: 11, border: 'none',
             background: C.panel, fontWeight: 900, fontSize: 19, fontFamily: 'inherit', cursor: 'pointer',
             color: n === 7 ? (safe ? C.mint : C.orange) : C.ink }}>{n}</button>
         ))}
