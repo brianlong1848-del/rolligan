@@ -34,7 +34,13 @@ export const RoundPhase = Object.freeze({
 })
 
 /** Beat the round recap gets before the next round starts on its own. */
-export const AUTO_ADVANCE_MS = 7000
+// How long the recap stays up before the next round starts by itself: short
+// after everyone banked, a beat longer after a bust so the BUST lands. Nobody
+// has to tap NEXT ROUND (Brian, 2026-12-12; was 7 s). A 7 entered by mistake is
+// still fixable: undo goes back to the bust recap, which then WAITS (no timer)
+// with REDO THE 7 on it.
+export const AUTO_ADVANCE_MS = 3000
+export const AUTO_ADVANCE_BUST_MS = 4000
 const UNDO_LIMIT = 25
 
 export class GameState {
@@ -289,14 +295,19 @@ export class GameState {
     }
     this.roundPhase = RoundPhase.roundOver
 
-    // AUTO-ADVANCE after a beat; guarded by round index so a stale timer from
-    // a previous round can never double-advance.
-    const scheduledRound = this.roundIndex
+    this._scheduleAutoAdvance()
+  }
+
+  /** The recap moves on by itself. Guarded by round index so a stale timer can
+   *  never double-advance. Not called when undo lands back on a recap. */
+  _scheduleAutoAdvance() {
     this._cancelAutoAdvance()
+    if (this.roundPhase !== RoundPhase.roundOver || !this.roundSummary) return
+    const scheduledRound = this.roundIndex
     this._autoAdvance = setTimeout(() => {
       this._autoAdvance = null
       if (this.roundPhase === RoundPhase.roundOver && this.roundIndex === scheduledRound) this.advanceRound()
-    }, AUTO_ADVANCE_MS)
+    }, this.roundSummary.busted ? AUTO_ADVANCE_BUST_MS : AUTO_ADVANCE_MS)
   }
 
   _cancelAutoAdvance() {
@@ -484,13 +495,7 @@ export class GameState {
       this._finishRound(false, 0)
     }
     // A game saved mid-recap resumes by finishing the recap.
-    if (this.roundPhase === RoundPhase.roundOver) {
-      const scheduledRound = this.roundIndex
-      this._autoAdvance = setTimeout(() => {
-        this._autoAdvance = null
-        if (this.roundPhase === RoundPhase.roundOver && this.roundIndex === scheduledRound) this.advanceRound()
-      }, AUTO_ADVANCE_MS)
-    }
+    this._scheduleAutoAdvance()
     this._notify()
   }
 }

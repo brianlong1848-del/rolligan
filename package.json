@@ -15,7 +15,7 @@
     "build": "vite build",
     "lint": "eslint .",
     "preview": "vite preview",
-    "test": "node --test test/liveSync.test.mjs"
+    "test": "node --test test/autoAdvance.test.mjs test/liveSync.test.mjs"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.45.0",
