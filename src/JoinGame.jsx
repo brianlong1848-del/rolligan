@@ -3,11 +3,15 @@
 // your own BANK. The iOS banker is the authority; we render its broadcasts.
 
 import { useEffect, useRef, useState } from 'react'
-import { supabase, roomChannel } from './supabaseClient.js'
+import { supabase } from './supabaseClient.js'
 import { C, PhotosCtx, newId, squareJpeg, wireFromDataUrl, colorFor as colorForPlayers } from './ui/shared.js'
 import { Avatar, Die, Confetti, RoundMeter, RoundSplash } from './ui/components.jsx'
 import { playSound, announce, rolledPhrase, rollPhrase, useSoundsOn, setSoundsOn } from './ui/feedback.js'
 import { t, oncePrice } from './i18n.js'
+import { JoinLink } from './engine/JoinLink.js'
+import { useKeepAwake } from './ui/awake.js'
+import { setLiveGame } from './fresh.js'
+import { PENDING_KEY, pendingJoinCode } from './ui/pending.js'
 
 const APP_STORE_URL = 'https://apps.apple.com/us/app/rolligan/id6774974562'
 // Google Play (live 2026-11-07). Joiners are the free distribution channel:
@@ -15,12 +19,28 @@ const APP_STORE_URL = 'https://apps.apple.com/us/app/rolligan/id6774974562'
 const PLAY_STORE_URL = 'https://play.google.com/store/apps/details?id=com.clarendonlabs.rolligan&referrer=' +
   encodeURIComponent('utm_source=rolligan.com&utm_medium=join-gameover&utm_campaign=post-game')
 const IS_ANDROID = /\bAndroid\b/i.test(navigator.userAgent)
+// Scanned the banker's code on Android without the app → Google Play (Brian,
+// 2026-12-12), the same way iPhones go to the App Store.
+const PLAY_STORE_SCAN_URL = 'https://play.google.com/store/apps/details?id=com.clarendonlabs.rolligan&referrer=' +
+  encodeURIComponent('utm_source=rolligan.com&utm_medium=join-scan&utm_campaign=join-code')
+
+// Inside the Android app? The app is this site in a Trusted Web Activity: its
+// first page arrives with an android-app:// referrer, and it has Play Billing.
+// Remembered for the visit, because the referrer is gone after one navigation.
+function inAndroidApp() {
+  try {
+    if (sessionStorage.getItem('rolligan:inapp') === '1') return true
+    const yes = document.referrer.startsWith('android-app://') || 'getDigitalGoodsService' in window ||
+      window.matchMedia?.('(display-mode: standalone)').matches
+    if (yes) sessionStorage.setItem('rolligan:inapp', '1')
+    return !!yes
+  } catch { return false }
+}
 
 // iPhone/iPad play in the native app, not the browser. When a universal link is
 // configured on the iOS app, iOS opens the app straight to this game BEFORE this
 // page ever loads — so if this code is running at all, the app isn't installed
 // (or didn't intercept the link), and we send them to the App Store to get it.
-// Android + desktop keep the working web join flow untouched.
 const isAppleMobile = () =>
   /iPad|iPhone|iPod/.test(navigator.userAgent) ||
   (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1)
@@ -30,7 +50,48 @@ export default function JoinGame() {
   if (isAppleMobile()) {
     return <IosGetApp code={(params.get('code') || '').toUpperCase()} />
   }
+  return <JoinOnAndroidOrWeb code={(params.get('code') || '').toUpperCase()} />
+}
+
+// Android phone, ordinary browser, arrived with a code (a scan or a shared
+// link) → Google Play. With the app installed Android opens these links in the
+// app itself, so reaching this page means it isn't there. "Join in the browser
+// instead" stays as the way in for a phone that can't install right now.
+function JoinOnAndroidOrWeb({ code }) {
+  const [useWeb, setUseWeb] = useState(() => new URLSearchParams(window.location.search).has('web'))
+  if (IS_ANDROID && code && !useWeb && !inAndroidApp()) {
+    return <AndroidGetApp code={code} onUseWeb={() => setUseWeb(true)} />
+  }
   return <JoinGameWeb />
+}
+
+function AndroidGetApp({ code, onUseWeb }) {
+  useEffect(() => {
+    try { localStorage.setItem(PENDING_KEY, JSON.stringify({ code, at: Date.now() })) } catch { /* private mode */ }
+    const timer = setTimeout(() => { window.location.href = PLAY_STORE_SCAN_URL }, 2600)
+    return () => clearTimeout(timer)
+  }, [code])
+  return (
+    <div style={S.root}>
+      <div style={{ ...S.card, justifyContent: 'center', minHeight: '100dvh', boxSizing: 'border-box' }}>
+        <div style={S.eyebrow}>{t('PLAY ON ANDROID')}</div>
+        <h1 style={S.wordmark}>Rolligan</h1>
+        <div style={{ textAlign: 'center', color: C.ink, fontSize: 17, fontWeight: 600 }}>
+          {t('Get the free Rolligan app to join this game.')}
+        </div>
+        <div style={{ textAlign: 'center', color: C.inkDim, fontSize: 15, marginTop: 2 }}>
+          {t('Game code')} <span style={{ color: C.mint, fontWeight: 800, letterSpacing: 3 }}>{code}</span>
+        </div>
+        <a href={PLAY_STORE_SCAN_URL} style={{ ...S.primary, display: 'block', textAlign: 'center', textDecoration: 'none' }}>
+          {t('GET ROLLIGAN — GOOGLE PLAY')} →
+        </a>
+        <div style={S.hint}>{t('Taking you to Google Play… already have Rolligan? Tap “Open” there.')}</div>
+        <button style={{ ...S.photoBtn, border: 'none', color: C.inkDim, alignSelf: 'center' }} onClick={onUseWeb}>
+          {t('Join in the browser instead')}
+        </button>
+      </div>
+    </div>
+  )
 }
 
 // iOS interstitial: show the game code (so they can type it in after installing
@@ -66,7 +127,7 @@ function IosGetApp({ code }) {
 
 function JoinGameWeb() {
   const params = new URLSearchParams(window.location.search)
-  const [code, setCode] = useState((params.get('code') || '').toUpperCase())
+  const [code, setCode] = useState(() => (params.get('code') || '').toUpperCase() || pendingJoinCode())
   // Remembered from last time (same phone, probably same person) — prefilled
   // but fully editable, so changing your name is just typing over it.
   const [name, setName] = useState(() => localStorage.getItem('rolligan:name') ?? '')
@@ -76,15 +137,20 @@ function JoinGameWeb() {
   // Stable per-device seat id: rejoining (refresh, new day, new game) reclaims
   // the SAME seat instead of minting a duplicate player.
   const playerId = useRef(localStorage.getItem('rolligan:pid') || newId())
-  const channel = useRef(null)
+  const link = useRef(null)
   const lastRev = useRef(-1)
   const joinTimer = useRef(null)
   const seated = useRef(false)
+  // ok | reconnecting | hostAway — shown as a small pill so a phone that is
+  // catching up says so instead of quietly showing an old pot.
+  const [linkState, setLinkState] = useState('ok')
   // Photos: everyone's (by seat id) and our own, remembered in this browser.
   const [photos, setPhotos] = useState({})
   const [myPhoto, setMyPhotoState] = useState(() => localStorage.getItem('rolligan:photo') || '')
+  const myPhotoRef = useRef(myPhoto)
   function setMyPhoto(dataUrl) {
     setMyPhotoState(dataUrl)
+    myPhotoRef.current = dataUrl
     try {
       if (dataUrl) localStorage.setItem('rolligan:photo', dataUrl)
       else localStorage.removeItem('rolligan:photo')
@@ -93,8 +159,14 @@ function JoinGameWeb() {
 
   useEffect(() => () => {
     clearTimeout(joinTimer.current)
-    channel.current?.unsubscribe()
+    link.current?.stop()
+    setLiveGame(false)
   }, [])
+
+  // A live game on screen: keep the phone awake, and never reload under it.
+  const inGame = stage === 'connecting' || stage === 'live'
+  useKeepAwake(inGame)
+  useEffect(() => { setLiveGame(inGame) }, [inGame])
 
   function join() {
     const cleanCode = code.trim().toUpperCase()
@@ -103,92 +175,85 @@ function JoinGameWeb() {
     if (!supabase) { setError(t('Live games aren’t configured yet.')); setStage('error'); return }
     localStorage.setItem('rolligan:name', cleanName)
     localStorage.setItem('rolligan:pid', playerId.current)
+    try { localStorage.removeItem(PENDING_KEY) } catch { /* fine */ }
 
     setStage('connecting')
+    setLinkState('ok')
     seated.current = false
-    const ch = supabase.channel(roomChannel(cleanCode), {
-      config: { broadcast: { ack: true } },
-    })
-    channel.current = ch
-
-    ch.on('broadcast', { event: 'state' }, ({ payload }) => {
-      if (payload.rev <= lastRev.current) return
-      lastRev.current = payload.rev
-      setGame(payload)
-      // Only go live once the host has actually given us a seat — anyone can
-      // subscribe to any channel, so receiving state alone doesn't mean we're in.
-      if (payload.players?.some((p) => p.id === playerId.current)) {
-        seated.current = true
-        clearTimeout(joinTimer.current)
-        setStage((s) => (s === 'connecting' ? 'live' : s))
-      }
-    })
-    ch.on('broadcast', { event: 'host-bye' }, () => setStage('ended'))
-    ch.on('broadcast', { event: 'avatar' }, ({ payload }) => {
-      if (!payload?.playerId) return
-      setPhotos((p) => ({ ...p,
-        [payload.playerId]: payload.jpeg ? `data:image/jpeg;base64,${payload.jpeg}` : undefined }))
-    })
-
-    ch.subscribe((status) => {
-      if (status === 'SUBSCRIBED') {
-        // Fires on FIRST subscribe AND on every auto-reconnect (phone slept,
-        // network blipped). Re-announcing is idempotent — the host re-activates
-        // our existing seat — so a sleeping phone rejoins by itself.
-        ch.send({ type: 'broadcast', event: 'join',
-          payload: { playerId: playerId.current, name: cleanName } })
-        if (myPhoto) {
-          setPhotos((p) => ({ ...p, [playerId.current]: myPhoto }))
-          wireFromDataUrl(myPhoto).then((jpeg) => {
-            if (jpeg) ch.send({ type: 'broadcast', event: 'avatar',
-              payload: { playerId: playerId.current, jpeg } })
-          })
+    lastRev.current = -1
+    link.current?.stop()
+    const l = new JoinLink(supabase, { code: cleanCode, playerId: playerId.current, name: cleanName, on: {
+      state(payload) {
+        if (payload.rev <= lastRev.current) return
+        lastRev.current = payload.rev
+        setGame(payload)
+        // Only go live once the host has actually given us a seat — anyone can
+        // subscribe to any channel, so receiving state alone doesn't mean we're in.
+        if (payload.players?.some((p) => p.id === playerId.current)) {
+          seated.current = true
+          clearTimeout(joinTimer.current)
+          setStage((s) => (s === 'connecting' ? 'live' : s))
         }
+      },
+      hostBye() { setStage('ended') },
+      avatar(payload) {
+        if (!payload?.playerId) return
+        setPhotos((p) => ({ ...p,
+          [payload.playerId]: payload.jpeg ? `data:image/jpeg;base64,${payload.jpeg}` : undefined }))
+      },
+      link: setLinkState,
+      subscribed() {
+        // Fires on FIRST subscribe AND on every reconnect (phone slept, network
+        // blipped). JoinLink has already re-announced our seat — idempotent on
+        // the host — so a sleeping phone rejoins by itself. Send our photo too.
+        const photo = myPhotoRef.current
+        if (photo) {
+          setPhotos((p) => ({ ...p, [playerId.current]: photo }))
+          wireFromDataUrl(photo).then((jpeg) => { if (jpeg) l.send('avatar', { jpeg }) })
+        }
+        if (seated.current) return
         // If no seat arrives, the code is almost certainly wrong (or the game
         // is full / already finished). Don't spin forever.
         clearTimeout(joinTimer.current)
         joinTimer.current = setTimeout(() => {
           if (!seated.current) {
+            l.stop()
             setError(t('No live game found for code {0}, or it’s already full. Double-check the code with the banker.', cleanCode))
             setStage('error')
           }
         }, 8000)
-      } else if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT' || status === 'CLOSED') {
+      },
+      down() {
         // Once seated, NEVER kick the player to the error screen — phones
-        // sleep constantly mid-party. supabase-js reconnects on its own and
-        // the SUBSCRIBED branch above re-seats us. Only a join that never
-        // worked in the first place should error out.
+        // sleep constantly mid-party and JoinLink brings the game back. Only a
+        // join that never worked in the first place should error out.
         if (!seated.current) {
+          clearTimeout(joinTimer.current)
+          l.stop()
           setError(t('Couldn’t reach the game. Check the code and try again.'))
           setStage('error')
         }
-      }
-    })
+      },
+    } })
+    link.current = l
+    l.start()
   }
 
-  function bank() {
-    channel.current?.send({ type: 'broadcast', event: 'bank',
-      payload: { playerId: playerId.current } })
-  }
+  function bank() { link.current?.send('bank') }
 
   // Virtual dice: ask the host to roll for our seat. The host only honors it
   // when it's actually our turn, so a stray tap can never roll out of turn.
-  function roll() {
-    channel.current?.send({ type: 'broadcast', event: 'roll',
-      payload: { playerId: playerId.current } })
-  }
+  function roll() { link.current?.send('roll') }
 
   // Real dice + each-roller mode: send the total we rolled. The host only
   // accepts it from the current roller, in range, at a legal moment.
   function enterRoll(total) {
     navigator.vibrate?.(40)
-    channel.current?.send({ type: 'broadcast', event: 'enterRoll',
-      payload: { playerId: playerId.current, total } })
+    link.current?.send('enterRoll', { total })
   }
   function enterDoubles() {
     navigator.vibrate?.(40)
-    channel.current?.send({ type: 'broadcast', event: 'enterDoubles',
-      payload: { playerId: playerId.current } })
+    link.current?.send('enterDoubles')
   }
 
   const me = game?.players?.find((p) => p.id === playerId.current)
@@ -206,6 +271,11 @@ function JoinGameWeb() {
         </Centered>
       )}
       {stage === 'ended' && <Centered>{t('The banker ended the game.')} 👋</Centered>}
+      {stage === 'live' && linkState !== 'ok' && game?.phase !== 'finished' && (
+        <div role="status" style={S.linkPill}>
+          {linkState === 'hostAway' ? t('Waiting for the banker’s phone…') : t('Reconnecting…')}
+        </div>
+      )}
       {stage === 'live' && game && (
         game.phase === 'finished'
           ? <Results game={game} meId={playerId.current} />
@@ -715,6 +785,10 @@ const Centered = ({ children }) => <div style={S.centered}>{children}</div>
 const colorFor = (game, id) => colorForPlayers(game.players, id)
 
 const S = {
+  linkPill: { position: 'fixed', top: 'calc(env(safe-area-inset-top, 0px) + 8px)', left: '50%',
+    transform: 'translateX(-50%)', zIndex: 50, padding: '6px 14px', borderRadius: 999,
+    background: 'rgba(18,18,23,0.92)', border: `1.5px solid ${C.orange}`, color: C.ink,
+    fontSize: 13, fontWeight: 700, whiteSpace: 'nowrap', pointerEvents: 'none' },
   root: { minHeight: '100vh', background: C.bg, color: C.ink,
     fontFamily: 'Inter, -apple-system, system-ui, sans-serif',
     display: 'flex', justifyContent: 'center' },

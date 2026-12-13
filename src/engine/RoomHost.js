@@ -5,8 +5,13 @@
 //   • Broadcasts a fresh `state` snapshot (monotonic `rev`) on every engine
 //     change, coalesced per tick, and again on every inbound intent and on
 //     every (re)subscribe so late / reconnecting joiners sync at once.
+//   • Re-sends the latest snapshot every KEEPALIVE_S seconds (same `rev`), so a
+//     phone that missed a message catches up by itself, and checks the
+//     server's ack on it: two misses and the socket is replaced. The banker's
+//     own screen always looks right, so nothing else would reveal a dead link.
 //   • Applies `join` / `bank` / `leave` / `roll` / `enterRoll` / `enterDoubles`
-//     intents to the local engine, which stays the single authority.
+//     intents to the local engine, which stays the single authority. `sync`
+//     changes nothing and just gets the snapshot re-sent.
 //   • Relays player photos (`avatar` events) the way iOS does: keeps every
 //     photo it has seen and re-sends the whole table to newcomers.
 
@@ -23,10 +28,15 @@ export function makeCode() {
 
 /** Seats silent this long may be reclaimed by a same-name joiner with a new id. */
 const RECLAIM_AFTER_MS = 45_000
+/** How often the live snapshot is re-sent. Joiners read it as `ka` and treat
+ *  2.5 beats of silence as "check the connection". */
+export const KEEPALIVE_S = 4
+const ACK_MS = 3000
 
 export class RoomHost {
-  constructor(game) {
+  constructor(game, client = supabase) {
     this.game = game
+    this.client = client
     this.code = null
     this.channel = null
     this.status = 'idle'           // idle | connecting | connected | disconnected
@@ -37,6 +47,10 @@ export class RoomHost {
     this._unsubGame = null
     this._listeners = new Set()
     this._timers = new Set()
+    this._misses = 0
+    this._beating = false
+    this._beat = null
+    this._wake = null
   }
 
   subscribe(fn) { this._listeners.add(fn); return () => this._listeners.delete(fn) }
@@ -58,13 +72,15 @@ export class RoomHost {
    *  drop snapshots older than the last one they saw, so a restarted host
    *  must keep counting up on the same channel. */
   start(code = makeCode(), rev = 0) {
-    if (this.channel || !supabase) return
+    if (this.channel || !this.client) return
     this.code = code.toUpperCase()
     this.rev = Math.max(0, rev)
     this.status = 'connecting'
 
-    const ch = supabase.channel(roomChannel(this.code), {
-      config: { broadcast: { self: false, ack: false } },
+    // ack: the server confirms each message, which is how the keepalive below
+    // can tell a live socket from one that only looks open.
+    const ch = this.client.channel(roomChannel(this.code), {
+      config: { broadcast: { self: false, ack: true } },
     })
     this.channel = ch
     const pid = (p) => (typeof p?.playerId === 'string' ? p.playerId.toUpperCase() : null)
@@ -87,6 +103,10 @@ export class RoomHost {
     ch.on('broadcast', { event: 'enterDoubles' }, ({ payload }) => {
       const id = pid(payload); if (id) this._apply({ kind: 'enterDoubles', id })
     })
+    ch.on('broadcast', { event: 'sync' }, ({ payload }) => {
+      const id = pid(payload); if (id) this._lastSeen.set(id, Date.now())
+      this._resend()
+    })
     ch.on('broadcast', { event: 'avatar' }, ({ payload }) => {
       const id = pid(payload); if (!id) return
       this._avatars.set(id, typeof payload.jpeg === 'string' ? payload.jpeg : '')
@@ -95,6 +115,7 @@ export class RoomHost {
     ch.subscribe((s) => {
       if (s === 'SUBSCRIBED') {
         this.status = 'connected'
+        this._misses = 0
         // First subscribe AND every auto-reconnect: re-send the live snapshot
         // so any waiting / dropped joiner recovers, then the table's photos.
         this._snapshotAndSend()
@@ -108,6 +129,13 @@ export class RoomHost {
     })
 
     this._unsubGame = this.game.subscribe(() => this._scheduleBroadcast())
+    this._beat = setInterval(() => this._keepalive(), KEEPALIVE_S * 1000)
+    if (typeof document !== 'undefined') {
+      // Banker's phone woke up or came back online: check the link right away.
+      this._wake = () => { if (document.visibilityState === 'visible') this._keepalive(true) }
+      document.addEventListener('visibilitychange', this._wake)
+      window.addEventListener('online', this._wake)
+    }
     this._notify()
   }
 
@@ -118,11 +146,17 @@ export class RoomHost {
     for (const t of this._timers) clearTimeout(t)
     this._timers.clear()
     this._unsubGame?.(); this._unsubGame = null
+    clearInterval(this._beat); this._beat = null
+    if (this._wake) {
+      document.removeEventListener('visibilitychange', this._wake)
+      window.removeEventListener('online', this._wake)
+      this._wake = null
+    }
     try { ch.send({ type: 'broadcast', event: 'host-bye', payload: { code: this.code } }) } catch { /* closing */ }
     this.channel = null
     this.status = 'idle'
     this.code = null
-    supabase?.removeChannel(ch)
+    this.client?.removeChannel(ch)
     this._notify()
   }
 
@@ -137,8 +171,47 @@ export class RoomHost {
   _snapshotAndSend() {
     if (!this.channel || !this.code) return
     this.rev += 1
-    this.lastState = roomStateFrom(this.game, this.code, this.rev)
+    this.lastState = { ...roomStateFrom(this.game, this.code, this.rev), ka: KEEPALIVE_S }
     this.channel.send({ type: 'broadcast', event: 'state', payload: this.lastState })
+  }
+
+  /** Send the latest snapshot again, unchanged (same rev): clients that have it
+   *  ignore it, a client that missed it catches up. */
+  _resend(opts) {
+    if (!this.channel || !this.code) return Promise.resolve('error')
+    if (!this.lastState) { this._snapshotAndSend(); return Promise.resolve('ok') }
+    return this.channel.send({ type: 'broadcast', event: 'state', payload: this.lastState }, opts)
+  }
+
+  /** The beat: re-send the game and make sure the server heard it. */
+  async _keepalive(force = false) {
+    const ch = this.channel
+    if (!ch || this._beating) return
+    if (!force && typeof document !== 'undefined' && document.visibilityState === 'hidden') return
+    this._beating = true
+    try {
+      const rt = this.client.realtime
+      const up = rt.isConnected() && ch.state === 'joined'
+      // Socket down: send() goes out over HTTPS instead, so joiners still get
+      // the game while the library reconnects. A miss either way is counted.
+      const heard = (await this._resend({ timeout: ACK_MS })) === 'ok'
+      if (ch !== this.channel) return
+      if (up && heard) { this._misses = 0; return }
+      this._misses += 1
+      if (this._misses >= 2) await this._reconnect()
+    } finally {
+      this._beating = false
+    }
+  }
+
+  /** Replace the socket; the channel rejoins and SUBSCRIBED re-sends the game. */
+  async _reconnect() {
+    this._misses = 0
+    this.status = 'disconnected'
+    this._notify()
+    const rt = this.client.realtime
+    try { await rt.disconnect() } catch { /* already gone */ }
+    if (this.channel) rt.connect()
   }
 
   _after(ms, fn) {

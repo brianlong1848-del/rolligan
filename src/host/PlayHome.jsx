@@ -7,6 +7,7 @@ import { hostingAvailable, refreshEntitlement, freeGamesLeft, isPro } from '../b
 import { loadHostGame } from './hostSave.js'
 import { usePlayPrice } from '../billing/usePlayPrice.js'
 import { t, oncePrice } from '../i18n.js'
+import { pendingJoinCode } from '../ui/pending.js'
 
 export default function PlayHome() {
   const canHost = hostingAvailable()
@@ -15,6 +16,9 @@ export default function PlayHome() {
   const left = pro ? null : freeGamesLeft()
   const resume = canHost ? loadHostGame() : null
   const price = usePlayPrice()
+  // Scanned a code, then installed: Chrome and the app share storage, so the
+  // game they were invited to is one tap away.
+  const invited = pendingJoinCode()
 
   return (
     <div style={H.root}>
@@ -22,6 +26,8 @@ export default function PlayHome() {
         <div style={H.eyebrow}>{t('PUSH YOUR LUCK · DICE PARTY GAME')}</div>
         <h1 style={H.wordmark}>Rolligan</h1>
         <p style={H.lede}>{t('Roll the dice, build the pot, bank your points before someone rolls a 7.')}</p>
+        {invited && <a href={`/join?code=${invited}`} style={{ ...H.primary, background: C.mint }}>
+          {t('JOIN GAME {0}', invited)} →</a>}
         {canHost ? (
           <>
             {resume && <a href="/host?resume=1" style={{ ...H.primary, background: C.mint }}>

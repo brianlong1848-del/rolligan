@@ -6,6 +6,14 @@
 // es-ES holds only what differs from es (falls back to es).
 export const GAME_LOCALES = {
  "de": {
+  "PLAY ON ANDROID": "AUF ANDROID SPIELEN",
+  "Get the free Rolligan app to join this game.": "Hol dir die kostenlose Rolligan-App, um mitzuspielen.",
+  "GET ROLLIGAN — GOOGLE PLAY": "ROLLIGAN LADEN — GOOGLE PLAY",
+  "Taking you to Google Play… already have Rolligan? Tap “Open” there.": "Weiter zu Google Play… Du hast Rolligan schon? Tippe dort auf „Öffnen“.",
+  "Join in the browser instead": "Lieber im Browser mitspielen",
+  "Waiting for the banker’s phone…": "Warte auf das Handy des Bankhalters…",
+  "Reconnecting…": "Verbinde neu…",
+  "JOIN GAME {0}": "SPIEL {0} BEITRETEN",
   "PLAY ON IPHONE": "AUF DEM IPHONE SPIELEN",
   "Rolligan plays in the app on iPhone.": "Auf dem iPhone läuft Rolligan in der App.",
   "Game code": "Spielcode",
@@ -221,6 +229,14 @@ export const GAME_LOCALES = {
   "one payment": "einmalig"
  },
  "fr": {
+  "PLAY ON ANDROID": "JOUER SUR ANDROID",
+  "Get the free Rolligan app to join this game.": "Télécharge l'appli gratuite Rolligan pour rejoindre cette partie.",
+  "GET ROLLIGAN — GOOGLE PLAY": "OBTENIR ROLLIGAN — GOOGLE PLAY",
+  "Taking you to Google Play… already have Rolligan? Tap “Open” there.": "Direction Google Play… Tu as déjà Rolligan ? Touche « Ouvrir ».",
+  "Join in the browser instead": "Rejoindre dans le navigateur",
+  "Waiting for the banker’s phone…": "En attente du téléphone du banquier…",
+  "Reconnecting…": "Reconnexion…",
+  "JOIN GAME {0}": "REJOINDRE LA PARTIE {0}",
   "PLAY ON IPHONE": "JOUER SUR IPHONE",
   "Rolligan plays in the app on iPhone.": "Sur iPhone, Rolligan se joue dans l'appli.",
   "Game code": "Code de la partie",
@@ -436,6 +452,14 @@ export const GAME_LOCALES = {
   "one payment": "un seul paiement"
  },
  "es": {
+  "PLAY ON ANDROID": "JUGAR EN ANDROID",
+  "Get the free Rolligan app to join this game.": "Consigue la app gratuita de Rolligan para unirte a esta partida.",
+  "GET ROLLIGAN — GOOGLE PLAY": "CONSEGUIR ROLLIGAN — GOOGLE PLAY",
+  "Taking you to Google Play… already have Rolligan? Tap “Open” there.": "Te llevamos a Google Play… ¿Ya tienes Rolligan? Toca «Abrir» allí.",
+  "Join in the browser instead": "Unirme desde el navegador",
+  "Waiting for the banker’s phone…": "Esperando al teléfono de la banca…",
+  "Reconnecting…": "Reconectando…",
+  "JOIN GAME {0}": "UNIRSE A LA PARTIDA {0}",
   "PLAY ON IPHONE": "JUGAR EN IPHONE",
   "Rolligan plays in the app on iPhone.": "En iPhone, Rolligan se juega en la app.",
   "Game code": "Código de la partida",

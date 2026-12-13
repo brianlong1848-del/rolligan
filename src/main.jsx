@@ -6,6 +6,7 @@ import JoinGame from './JoinGame.jsx'
 import PlayHome from './host/PlayHome.jsx'
 import HostGame from './host/HostGame.jsx'
 import { localizeDocument } from './i18n.js'
+import { watchForNewBuild } from './fresh.js'
 
 // rolligan.com = landing; /join (or ?code=ABCD) = join a live game;
 // /play = the Android app's start screen; /host = banker mode (Android app only).
@@ -18,6 +19,7 @@ const screen = path.endsWith('/host') ? <HostGame />
   : <App />
 
 localizeDocument()
+watchForNewBuild()
 
 createRoot(document.getElementById('root')).render(
   <StrictMode>{screen}</StrictMode>,

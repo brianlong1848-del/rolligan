@@ -19,6 +19,8 @@ import { hostingAvailable, canStartGame, recordGameStarted, freeGamesLeft, isPro
   refreshEntitlement } from '../billing/entitlement.js'
 import { useObservable } from './useObservable.js'
 import { saveHostGame, loadHostGame, clearHostGame } from './hostSave.js'
+import { useKeepAwake } from '../ui/awake.js'
+import { setLiveGame } from '../fresh.js'
 import Paywall from './Paywall.jsx'
 import { supabase } from '../supabaseClient.js'
 import { usePlayPrice } from '../billing/usePlayPrice.js'
@@ -56,6 +58,12 @@ function HostApp() {
   const [pro, setPro] = useState(isPro())
 
   useEffect(() => { refreshEntitlement().then(setPro) }, [])
+
+  // The banker's phone is the table's server: keep it awake for the whole
+  // game, and never reload the page for a new build while one is on screen.
+  const gameOn = game.phase !== GamePhase.setup
+  useKeepAwake(gameOn)
+  useEffect(() => { setLiveGame(gameOn); return () => setLiveGame(false) }, [gameOn])
 
   // Persist the live game (+ room code) so a killed tab can resume on the same channel.
   useEffect(() => game.subscribe(() => {
