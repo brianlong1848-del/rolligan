@@ -21,6 +21,7 @@ import { roomChannel } from '../supabaseClient.js'
 const PROBE_MS = 2500          // how long to wait for the server's ack
 const RECONNECT_GAP_MS = 2500  // never open sockets faster than this
 const TICK_MS = 2000
+const HERE_MS = 15_000         // "still here": a friend with our name is not us on a new phone
 const HOST_AWAY_RECHECK_MS = 10_000
 
 export class JoinLink {
@@ -43,6 +44,8 @@ export class JoinLink {
     this._nextCheck = 0
     this._checking = false
     this._stopped = false
+    this.hadSeat = false        // we have been at this table
+    this._lastHere = Date.now()
   }
 
   start() {
@@ -64,6 +67,7 @@ export class JoinLink {
     ch.on('broadcast', { event: 'state' }, live((payload) => {
       if (Number.isFinite(payload.ka)) this.ka = payload.ka
       this._heard()
+      if (payload.players?.some((p) => p.id === this.playerId)) this.hadSeat = true
       this.on.state?.(payload)
     }))
     ch.on('broadcast', { event: 'host-bye' }, live(() => this.on.hostBye?.()))
@@ -109,13 +113,15 @@ export class JoinLink {
     return ch.send({ type: 'broadcast', event, payload: { playerId: this.playerId, ...extra } }, opts)
   }
 
-  announce() { return this.send('join', { name: this.name }) }
+  _hello() { return this.hadSeat ? { name: this.name, back: true } : { name: this.name } }
+
+  announce() { return this.send('join', this._hello()) }
 
   /** The phone just woke up / came back online: don't wait, check now. */
   foreground() {
     if (this._stopped || !this._lastHeard) return
     this._nextCheck = 0
-    this._check('join', { name: this.name })
+    this._check('join', this._hello())
   }
 
   // ── Internals ────────────────────────────────────────────────────────────
@@ -137,6 +143,7 @@ export class JoinLink {
 
   _watch() {
     if (this._stopped || this._hidden() || !this._lastHeard) return
+    if (Date.now() - this._lastHere >= HERE_MS) { this._lastHere = Date.now(); this.send('here') }
     if (this._quiet() && Date.now() >= this._nextCheck) this._check('sync')
   }
 

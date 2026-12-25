@@ -43,6 +43,58 @@ export const AUTO_ADVANCE_MS = 3000
 export const AUTO_ADVANCE_BUST_MS = 4000
 const UNDO_LIMIT = 25
 
+const LIVE_ROUND = [RoundPhase.readyToRoll, RoundPhase.rolling, RoundPhase.awaitingAction]
+
+/** Someone joined from their own phone since this undo snapshot was taken. */
+function seatInSnapshot(s, p) {
+  if (s.config.players.some((x) => x.id === p.id) || s.config.players.length >= MAX_PLAYERS) return
+  const d = s.departed.get(p.id)
+  const players = [...s.config.players]
+  if (d) {
+    // Back after LEAVE: same place, same points, no second bank in one round.
+    s.departed.delete(p.id)
+    players.splice(Math.min(d.seat, players.length), 0, { ...d.player })
+  } else players.push({ ...p })
+  s.config = { ...s.config, players }
+  if (d && d.round === s.roundIndex && d.banked != null) { s.bankedThisRound.set(p.id, d.banked); return }
+  if (s.phase === GamePhase.playing && LIVE_ROUND.includes(s.roundPhase)) {
+    s.activePlayerIDs.add(p.id)
+    if (!s.currentRollerID) s.currentRollerID = p.id   // everyone riding has left since: the dice are theirs
+  }
+}
+
+/** Take a seat out. The dice stay where they are in the circle: whoever sat
+ *  after the person leaving is next, not the top of the list. */
+function unseatInSnapshot(s, id, remember) {
+  const all = s.config.players
+  const i = all.findIndex((p) => p.id === id)
+  if (i < 0 || all.length <= MIN_PLAYERS) return
+  if (remember) s.departed.set(id, { player: { ...all[i] }, seat: i, round: s.roundIndex, banked: s.bankedThisRound.get(id) ?? null })
+  s.activePlayerIDs.delete(id)
+  if (s.currentRollerID === id) {
+    s.currentRollerID = all.map((_, n) => all[(i + 1 + n) % all.length].id).find((x) => s.activePlayerIDs.has(x)) ?? null
+  }
+  if (s.lastRollerID === id) s.lastRollerID = all[(i + all.length - 1) % all.length].id
+  s.config = { ...s.config, players: all.filter((p) => p.id !== id) }
+  s.bankedThisRound.delete(id)
+}
+
+/** A player came back on a new device id since this undo snapshot was taken. */
+function rebindInSnapshot(s, oldID, newID) {
+  const i = s.config.players.findIndex((x) => x.id === oldID)
+  if (i < 0) return
+  const players = s.config.players.map((x) => ({ ...x }))
+  players[i] = { id: newID, name: players[i].name, score: players[i].score }
+  s.config = { ...s.config, players }
+  if (s.activePlayerIDs.delete(oldID)) s.activePlayerIDs.add(newID)
+  if (s.bankedThisRound.has(oldID)) {
+    s.bankedThisRound.set(newID, s.bankedThisRound.get(oldID))
+    s.bankedThisRound.delete(oldID)
+  }
+  if (s.currentRollerID === oldID) s.currentRollerID = newID
+  if (s.lastRollerID === oldID) s.lastRollerID = newID
+}
+
 export class GameState {
   constructor(config = makeConfig()) {
     this.config = config
@@ -72,6 +124,11 @@ export class GameState {
     this.sevenSplashDoubles = false
 
     this._undo = []
+    /** Left from their own phone → what they had, in case they come back. */
+    this.departed = new Map()
+    /** Taken out by the banker: their phone waking up must not put them back. */
+    this.takenOut = new Set()
+    this._leftAfterGame = new Set()
     this._autoAdvance = null
     this._listeners = new Set()
   }
@@ -130,6 +187,7 @@ export class GameState {
       activePlayerIDs: new Set(this.activePlayerIDs), bankedThisRound: new Map(this.bankedThisRound),
       rollHistory: [...this.rollHistory], currentRollerID: this.currentRollerID,
       lastRollerID: this.lastRollerID, roundSummary: this.roundSummary, biggestPot: this.biggestPot,
+      departed: new Map(this.departed),
     }
   }
   _pushUndo() {
@@ -144,6 +202,7 @@ export class GameState {
     this.bankedThisRound = s.bankedThisRound; this.rollHistory = s.rollHistory
     this.currentRollerID = s.currentRollerID; this.lastRollerID = s.lastRollerID
     this.roundSummary = s.roundSummary; this.biggestPot = s.biggestPot
+    this.departed = s.departed
   }
 
   /** Take back the last roll / bank / round transition. */
@@ -152,6 +211,7 @@ export class GameState {
     if (!s) return
     this._cancelAutoAdvance()
     this._restoreSnapshot(s)
+    this._endRoundIfNobodyRides()   // everyone riding back then has since gone home
     this._notify()
   }
 
@@ -171,6 +231,8 @@ export class GameState {
   /** Start a fresh game from the given config. Resets all live state. */
   startGame(config) {
     if (!isPlayable(config)) throw new Error('GameConfig is not playable; check player count and rounds')
+    this._cancelAutoAdvance()
+    this.departed = new Map(); this.takenOut = new Set(); this._leftAfterGame = new Set()
     this.config = config
     this.phase = GamePhase.playing
     this.winnerIDs = []
@@ -390,14 +452,19 @@ export class GameState {
     if (this.config.players.some((p) => p.id === id)) {
       // Reconnect: a seat that already banked STAYS banked.
       if (this._canEnterLiveRound(id)) this.activePlayerIDs.add(id)
+      this._leftAfterGame.delete(id)
       this._notify()
       return true
     }
     if (this.config.players.length >= MAX_PLAYERS) return false
-    this._pushUndo()
+    this.takenOut.delete(id)
     const p = makePlayer(this._resolveName(name), { id })
-    this.config = { ...this.config, players: [...this.config.players, p] }
-    if (this._canEnterLiveRound(id)) this.activePlayerIDs.add(id)
+    // Joining is not the banker's move, so UNDO never takes it back: the
+    // banker fixing a mistyped roll must not throw the newcomer out.
+    for (const snap of this._undo) seatInSnapshot(snap, p)
+    const now = this._snapshot()
+    seatInSnapshot(now, p)
+    this._restoreSnapshot(now)
     this._notify()
     return true
   }
@@ -406,7 +473,8 @@ export class GameState {
   rebindPlayer(oldID, newID) {
     const idx = this.config.players.findIndex((p) => p.id === oldID)
     if (idx < 0 || this.config.players.some((p) => p.id === newID)) return
-    this._pushUndo()
+    // Coming back on a new device id is not the banker's move either.
+    for (const snap of this._undo) rebindInSnapshot(snap, oldID, newID)
     const players = this.config.players.map((p) => ({ ...p }))
     players[idx] = { id: newID, name: players[idx].name, score: players[idx].score }
     this.config = { ...this.config, players }
@@ -417,25 +485,52 @@ export class GameState {
     }
     if (this.currentRollerID === oldID) this.currentRollerID = newID
     if (this.lastRollerID === oldID) this.lastRollerID = newID
+    this.winnerIDs = this.winnerIDs.map((w) => (w === oldID ? newID : w))   // on the results: still the winner
     this._notify()
   }
 
-  /** Drop a player during a game. Their points leave with them. */
+  /** The banker drops a player during a game. Their points leave with them. */
   removePlayer(id) {
     if (this.config.players.length <= MIN_PLAYERS) return false
     if (!this.config.players.some((p) => p.id === id)) return false
     this._pushUndo()
-    const wasRoller = this.currentRollerID === id
-    this.config = { ...this.config, players: this.config.players.filter((p) => p.id !== id) }
-    this.activePlayerIDs.delete(id)
-    this.bankedThisRound.delete(id)
-    if (this.phase === GamePhase.playing && this.roundPhase === RoundPhase.awaitingAction && this.activePlayerIDs.size === 0) {
-      this._endRound()
-    } else if (wasRoller) {
-      this._advanceRoller()
-    }
-    this._notify()
+    this.takenOut.add(id)
+    this._unseat(id, false)
     return true
+  }
+
+  /** Someone tapped LEAVE on their own phone. Not the banker's move, so UNDO
+   *  skips it (it takes back the last roll or bank, without them). On the
+   *  results they stay on everyone's screen, and sit out PLAY AGAIN. */
+  leaveFromPhone(id) {
+    if (!this.config.players.some((p) => p.id === id)) return
+    if (this.phase === GamePhase.finished) { this._leftAfterGame.add(id); return }
+    if (this.config.players.length <= MIN_PLAYERS) return
+    for (const snap of this._undo) unseatInSnapshot(snap, id, true)
+    this._unseat(id, true)
+  }
+
+  /** PLAY AGAIN: same table and house rules, without those who have left. */
+  rematchConfig() {
+    const all = this.config.players.map((p) => ({ ...p, score: 0 }))
+    const staying = all.filter((p) => !this._leftAfterGame.has(p.id))
+    return { ...this.config, players: staying.length >= MIN_PLAYERS ? staying : all }
+  }
+
+  _unseat(id, remember) {
+    const s = this._snapshot()
+    unseatInSnapshot(s, id, remember)
+    this._restoreSnapshot(s)
+    this._endRoundIfNobodyRides()
+    this._notify()
+  }
+
+  /** Everyone left at the table has banked: the round is over, with its
+   *  recap (and SEE RESULTS after the last round), like any other. */
+  _endRoundIfNobodyRides() {
+    if (this.phase === GamePhase.playing && this.roundPhase === RoundPhase.awaitingAction && this.activePlayerIDs.size === 0) {
+      this._finishRound(false, 0)
+    }
   }
 
   // ── Round / game flow ────────────────────────────────────────────────────
@@ -465,7 +560,7 @@ export class GameState {
       bankedThisRound: [...this.bankedThisRound.entries()], rollHistory: this.rollHistory,
       currentRollerID: this.currentRollerID, lastRollerID: this.lastRollerID,
       roundSummary: this.roundSummary, biggestPot: this.biggestPot,
-      sevenSplashSeq: this.sevenSplashSeq, savedAt: Date.now(),
+      sevenSplashSeq: this.sevenSplashSeq, departed: [...this.departed.entries()], savedAt: Date.now(),
     }
   }
 
@@ -490,6 +585,8 @@ export class GameState {
     this.biggestPot = s.biggestPot ?? 0
     this.sevenSplashSeq = s.sevenSplashSeq ?? 0
     this._undo = []
+    this.departed = new Map(s.departed ?? [])
+    this.takenOut = new Set(); this._leftAfterGame = new Set()
     // Heal a save written with the stuck-round bug: drop any seat that is both
     // "riding" and already banked (or gone). If nobody is left riding
     // mid-round, everyone has banked — end the round now.

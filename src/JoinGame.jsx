@@ -250,17 +250,31 @@ function JoinGameWeb() {
     link.current?.send('bank', { round: game.round })
   }
 
+  // The throw we already asked for. A second tap before the banker's screen
+  // answers must not become a second throw; after 3 s without an answer the
+  // first one was probably lost, and tapping again is right.
+  const askedThrow = useRef(null)
+  function mayThrow() {
+    const rev = lastRev.current, now = Date.now()
+    const a = askedThrow.current
+    if (a && a.rev === rev && now - a.at < 3000) return false
+    askedThrow.current = { rev, at: now }
+    return true
+  }
+
   // Virtual dice: ask the host to roll for our seat. The host only honors it
   // when it's actually our turn, so a stray tap can never roll out of turn.
-  function roll() { link.current?.send('roll') }
+  function roll() { if (mayThrow()) link.current?.send('roll') }
 
   // Real dice + each-roller mode: send the total we rolled. The host only
   // accepts it from the current roller, in range, at a legal moment.
   function enterRoll(total) {
+    if (!mayThrow()) return
     navigator.vibrate?.(40)
     link.current?.send('enterRoll', { total })
   }
   function enterDoubles() {
+    if (!mayThrow()) return
     navigator.vibrate?.(40)
     link.current?.send('enterDoubles')
   }

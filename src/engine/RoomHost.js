@@ -42,6 +42,8 @@ export class RoomHost {
     this.status = 'idle'           // idle | connecting | connected | disconnected
     this.rev = 0
     this._lastSeen = new Map()     // seat id → last intent time
+    this._lastThrow = null         // { id, at } of the last throw taken from a phone
+    this.repeatThrowWindowMs = 800
     this._avatars = new Map()      // seat id → base64 JPEG wire string ('' = cleared)
     this._pending = false
     this._unsubGame = null
@@ -85,7 +87,7 @@ export class RoomHost {
     this.channel = ch
     const pid = (p) => (typeof p?.playerId === 'string' ? p.playerId.toUpperCase() : null)
     ch.on('broadcast', { event: 'join' }, ({ payload }) => {
-      const id = pid(payload); if (id) this._apply({ kind: 'join', id, name: String(payload.name ?? '') })
+      const id = pid(payload); if (id) this._apply({ kind: 'join', id, name: String(payload.name ?? ''), back: payload.back === true })
     })
     ch.on('broadcast', { event: 'bank' }, ({ payload }) => {
       // `round` (optional): a bank re-sent by a phone that was cut off must never
@@ -104,6 +106,9 @@ export class RoomHost {
     })
     ch.on('broadcast', { event: 'enterDoubles' }, ({ payload }) => {
       const id = pid(payload); if (id) this._apply({ kind: 'enterDoubles', id })
+    })
+    ch.on('broadcast', { event: 'here' }, ({ payload }) => {
+      const id = pid(payload); if (id) this._lastSeen.set(id, Date.now())
     })
     ch.on('broadcast', { event: 'sync' }, ({ payload }) => {
       const id = pid(payload); if (id) this._lastSeen.set(id, Date.now())
@@ -244,11 +249,24 @@ export class RoomHost {
 
   // ── Inbound intents ──────────────────────────────────────────────────────
 
+  /** When one rider is left it is always their turn, so a double tap (or a tap
+   *  repeated on a slow link) would throw twice, and the second could bust
+   *  them. A throw from the seat that threw a moment ago is dropped. */
+  _isRepeatThrow(id) {
+    const now = Date.now()
+    const l = this._lastThrow
+    if (l && l.id === id && now - l.at < this.repeatThrowWindowMs) return true
+    this._lastThrow = { id, at: now }
+    return false
+  }
+
   _apply(intent) {
     const game = this.game
     const { id } = intent
     switch (intent.kind) {
       case 'join': {
+        // The banker took them out; their phone waking up is not them asking back in.
+        if (intent.back && game.takenOut.has(id) && !game.players.some((p) => p.id === id)) break
         // SEAT RECLAIM: an unknown id joining with a name that exactly matches a
         // seat gone quiet (no intents for 45 s) is that player back with a fresh
         // device id — rebind their old seat (score and all) instead of seating
@@ -275,18 +293,20 @@ export class RoomHost {
         game.bank([id])
         break
       case 'leave':
-        game.removePlayer(id)
+        game.leaveFromPhone(id)
         break
       case 'roll':
-        if (game.config.diceMode === DiceMode.virtual && game.currentRollerID === id) game.roll()
+        if (game.config.diceMode === DiceMode.virtual && game.currentRollerID === id
+            && !this._isRepeatThrow(id)) game.roll()
         break
       case 'enterRoll':
         if (game.config.diceMode === DiceMode.physical && game.config.scoreEntry === ScoreEntry.eachRoller
-            && game.currentRollerID === id && intent.total >= 2 && intent.total <= 12) game.enterRoll(intent.total)
+            && game.currentRollerID === id && intent.total >= 2 && intent.total <= 12
+            && !this._isRepeatThrow(id)) game.enterRoll(intent.total)
         break
       case 'enterDoubles':
         if (game.config.diceMode === DiceMode.physical && game.config.scoreEntry === ScoreEntry.eachRoller
-            && game.currentRollerID === id) game.enterDoubles()
+            && game.currentRollerID === id && !this._isRepeatThrow(id)) game.enterDoubles()
         break
     }
     // Stamp activity AFTER applying, so a reclaim join can't be blocked by its own arrival.
