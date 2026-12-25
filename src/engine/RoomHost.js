@@ -42,6 +42,8 @@ export class RoomHost {
     this.status = 'idle'           // idle | connecting | connected | disconnected
     this.rev = 0
     this._lastSeen = new Map()     // seat id → last intent time
+    this._lastThrow = null         // { id, at } of the last throw taken from a phone
+    this.repeatThrowWindowMs = 800
     this._avatars = new Map()      // seat id → base64 JPEG wire string ('' = cleared)
     this._pending = false
     this._unsubGame = null
@@ -244,6 +246,17 @@ export class RoomHost {
 
   // ── Inbound intents ──────────────────────────────────────────────────────
 
+  /** When one rider is left it is always their turn, so a double tap (or a tap
+   *  repeated on a slow link) would throw twice, and the second could bust
+   *  them. A throw from the seat that threw a moment ago is dropped. */
+  _isRepeatThrow(id) {
+    const now = Date.now()
+    const l = this._lastThrow
+    if (l && l.id === id && now - l.at < this.repeatThrowWindowMs) return true
+    this._lastThrow = { id, at: now }
+    return false
+  }
+
   _apply(intent) {
     const game = this.game
     const { id } = intent
@@ -278,15 +291,17 @@ export class RoomHost {
         game.removePlayer(id)
         break
       case 'roll':
-        if (game.config.diceMode === DiceMode.virtual && game.currentRollerID === id) game.roll()
+        if (game.config.diceMode === DiceMode.virtual && game.currentRollerID === id
+            && !this._isRepeatThrow(id)) game.roll()
         break
       case 'enterRoll':
         if (game.config.diceMode === DiceMode.physical && game.config.scoreEntry === ScoreEntry.eachRoller
-            && game.currentRollerID === id && intent.total >= 2 && intent.total <= 12) game.enterRoll(intent.total)
+            && game.currentRollerID === id && intent.total >= 2 && intent.total <= 12
+            && !this._isRepeatThrow(id)) game.enterRoll(intent.total)
         break
       case 'enterDoubles':
         if (game.config.diceMode === DiceMode.physical && game.config.scoreEntry === ScoreEntry.eachRoller
-            && game.currentRollerID === id) game.enterDoubles()
+            && game.currentRollerID === id && !this._isRepeatThrow(id)) game.enterDoubles()
         break
     }
     // Stamp activity AFTER applying, so a reclaim join can't be blocked by its own arrival.

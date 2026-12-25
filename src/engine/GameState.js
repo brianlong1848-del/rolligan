@@ -43,6 +43,31 @@ export const AUTO_ADVANCE_MS = 3000
 export const AUTO_ADVANCE_BUST_MS = 4000
 const UNDO_LIMIT = 25
 
+const LIVE_ROUND = [RoundPhase.readyToRoll, RoundPhase.rolling, RoundPhase.awaitingAction]
+
+/** Someone joined from their own phone since this undo snapshot was taken. */
+function seatInSnapshot(s, p) {
+  if (s.config.players.some((x) => x.id === p.id) || s.config.players.length >= MAX_PLAYERS) return
+  s.config = { ...s.config, players: [...s.config.players, { ...p }] }
+  if (s.phase === GamePhase.playing && LIVE_ROUND.includes(s.roundPhase)) s.activePlayerIDs.add(p.id)
+}
+
+/** A player came back on a new device id since this undo snapshot was taken. */
+function rebindInSnapshot(s, oldID, newID) {
+  const i = s.config.players.findIndex((x) => x.id === oldID)
+  if (i < 0) return
+  const players = s.config.players.map((x) => ({ ...x }))
+  players[i] = { id: newID, name: players[i].name, score: players[i].score }
+  s.config = { ...s.config, players }
+  if (s.activePlayerIDs.delete(oldID)) s.activePlayerIDs.add(newID)
+  if (s.bankedThisRound.has(oldID)) {
+    s.bankedThisRound.set(newID, s.bankedThisRound.get(oldID))
+    s.bankedThisRound.delete(oldID)
+  }
+  if (s.currentRollerID === oldID) s.currentRollerID = newID
+  if (s.lastRollerID === oldID) s.lastRollerID = newID
+}
+
 export class GameState {
   constructor(config = makeConfig()) {
     this.config = config
@@ -394,9 +419,11 @@ export class GameState {
       return true
     }
     if (this.config.players.length >= MAX_PLAYERS) return false
-    this._pushUndo()
     const p = makePlayer(this._resolveName(name), { id })
     this.config = { ...this.config, players: [...this.config.players, p] }
+    // Joining is not the banker's move, so UNDO never takes it back: the
+    // banker fixing a mistyped roll must not throw the newcomer out.
+    for (const snap of this._undo) seatInSnapshot(snap, p)
     if (this._canEnterLiveRound(id)) this.activePlayerIDs.add(id)
     this._notify()
     return true
@@ -406,7 +433,8 @@ export class GameState {
   rebindPlayer(oldID, newID) {
     const idx = this.config.players.findIndex((p) => p.id === oldID)
     if (idx < 0 || this.config.players.some((p) => p.id === newID)) return
-    this._pushUndo()
+    // Coming back on a new device id is not the banker's move either.
+    for (const snap of this._undo) rebindInSnapshot(snap, oldID, newID)
     const players = this.config.players.map((p) => ({ ...p }))
     players[idx] = { id: newID, name: players[idx].name, score: players[idx].score }
     this.config = { ...this.config, players }
@@ -425,14 +453,24 @@ export class GameState {
     if (this.config.players.length <= MIN_PLAYERS) return false
     if (!this.config.players.some((p) => p.id === id)) return false
     this._pushUndo()
-    const wasRoller = this.currentRollerID === id
+    // The dice stay where they are in the circle: whoever sat after the
+    // person leaving is next, not the top of the list.
+    if (this.currentRollerID === id) {
+      this.activePlayerIDs.delete(id)
+      this._advanceRoller()
+    }
+    if (this.lastRollerID === id) {
+      const all = this.players
+      const i = all.findIndex((p) => p.id === id)
+      this.lastRollerID = all[(i + all.length - 1) % all.length].id
+    }
     this.config = { ...this.config, players: this.config.players.filter((p) => p.id !== id) }
     this.activePlayerIDs.delete(id)
     this.bankedThisRound.delete(id)
+    // Everyone left at the table has banked: the round is over, with its
+    // recap (and SEE RESULTS after the last round), like any other.
     if (this.phase === GamePhase.playing && this.roundPhase === RoundPhase.awaitingAction && this.activePlayerIDs.size === 0) {
-      this._endRound()
-    } else if (wasRoller) {
-      this._advanceRoller()
+      this._finishRound(false, 0)
     }
     this._notify()
     return true
