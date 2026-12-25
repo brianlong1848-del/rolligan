@@ -125,10 +125,8 @@ function HostApp() {
         {!showPaywall && game.phase === GamePhase.finished && (
           <Results game={game} host={host} onNewGame={leaveToSetup}
             onPlayAgain={() => {
-              const cfg = { ...game.config, players: game.config.players.map((p) => ({ ...p, score: 0 })) }
-              host.stop()
-              game.returnToSetup()
-              start(cfg, {})
+              // Same room: everyone's phone goes straight into the next game.
+              start(game.rematchConfig(), {})
             }} />
         )}
       </div>

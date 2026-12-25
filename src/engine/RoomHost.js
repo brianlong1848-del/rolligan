@@ -87,7 +87,7 @@ export class RoomHost {
     this.channel = ch
     const pid = (p) => (typeof p?.playerId === 'string' ? p.playerId.toUpperCase() : null)
     ch.on('broadcast', { event: 'join' }, ({ payload }) => {
-      const id = pid(payload); if (id) this._apply({ kind: 'join', id, name: String(payload.name ?? '') })
+      const id = pid(payload); if (id) this._apply({ kind: 'join', id, name: String(payload.name ?? ''), back: payload.back === true })
     })
     ch.on('broadcast', { event: 'bank' }, ({ payload }) => {
       // `round` (optional): a bank re-sent by a phone that was cut off must never
@@ -106,6 +106,9 @@ export class RoomHost {
     })
     ch.on('broadcast', { event: 'enterDoubles' }, ({ payload }) => {
       const id = pid(payload); if (id) this._apply({ kind: 'enterDoubles', id })
+    })
+    ch.on('broadcast', { event: 'here' }, ({ payload }) => {
+      const id = pid(payload); if (id) this._lastSeen.set(id, Date.now())
     })
     ch.on('broadcast', { event: 'sync' }, ({ payload }) => {
       const id = pid(payload); if (id) this._lastSeen.set(id, Date.now())
@@ -262,6 +265,8 @@ export class RoomHost {
     const { id } = intent
     switch (intent.kind) {
       case 'join': {
+        // The banker took them out; their phone waking up is not them asking back in.
+        if (intent.back && game.takenOut.has(id) && !game.players.some((p) => p.id === id)) break
         // SEAT RECLAIM: an unknown id joining with a name that exactly matches a
         // seat gone quiet (no intents for 45 s) is that player back with a fresh
         // device id — rebind their old seat (score and all) instead of seating
@@ -288,7 +293,7 @@ export class RoomHost {
         game.bank([id])
         break
       case 'leave':
-        game.removePlayer(id)
+        game.leaveFromPhone(id)
         break
       case 'roll':
         if (game.config.diceMode === DiceMode.virtual && game.currentRollerID === id

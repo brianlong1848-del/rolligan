@@ -107,3 +107,79 @@ test('a double tap on ROLL from a phone throws once', () => {
   host._apply({ kind: 'enterRoll', id: a, total: 8 })
   assert.equal(g.rollsThisRound, before + 2)
 })
+
+test('the winner leaving on the results stays on them, and sits out the next game', () => {
+  const g = start(['A', 'B', 'C'])
+  g.roll({ a: 3, b: 5 }); g.bank([id(g, 'B')])
+  const b = id(g, 'B')
+  g.endGameEarly()
+  g.leaveFromPhone(b)
+  assert.deepEqual(names(g), ['A', 'B', 'C'])
+  assert.deepEqual(g.winnerIDs, [b])
+  g.startGame(g.rematchConfig())
+  assert.deepEqual(names(g), ['A', 'C'])
+  assert.equal(g.currentRollerID, id(g, 'A'))
+})
+
+test('undo after someone left takes back the roll and does not bring them back', () => {
+  const g = start(['A', 'B', 'C'])
+  g.roll({ a: 3, b: 5 }); g.roll({ a: 2, b: 4 })     // C is up
+  g.leaveFromPhone(id(g, 'B'))
+  g.undo()
+  assert.equal(g.rollsThisRound, 1)
+  assert.deepEqual(names(g), ['A', 'C'])
+  assert.equal(g.currentRollerID, id(g, 'C'))
+})
+
+test('leaving by accident and coming back keeps the place, the points and the bank', () => {
+  const g = start(['A', 'B', 'C'])
+  const b = id(g, 'B')
+  g.roll({ a: 3, b: 5 }); g.bank([b])
+  g.leaveFromPhone(b)
+  g.addRemotePlayer(b, 'B')
+  assert.deepEqual(names(g), ['A', 'B', 'C'])
+  assert.equal(g.players[1].score, 8)
+  assert.equal(g.hasBanked(b), true)
+  assert.equal(g.isActive(b), false)
+})
+
+test('a phone waking up does not undo the banker taking it out; asking to join does', () => {
+  const g = start(['A', 'B', 'C'])
+  const h = new RoomHost(g, null)
+  const b = id(g, 'B')
+  g.removePlayer(b)
+  h._apply({ kind: 'join', id: b, name: 'B', back: true })
+  assert.deepEqual(names(g), ['A', 'C'])
+  h._apply({ kind: 'join', id: b, name: 'B' })
+  assert.deepEqual(names(g), ['A', 'C', 'B'])
+})
+
+test('5,000 wild evenings: the dice are always with someone who is in', () => {
+  let seed = 7
+  const rnd = (n) => { seed = (seed * 1103515245 + 12345) % 2147483648; return Math.floor(seed / 2147483648 * n) }
+  for (let e = 0; e < 5000; e++) {
+    const g = start(['A', 'B', 'C', 'D'].slice(0, 2 + rnd(3)))
+    const known = new Set(g.players.map((p) => p.id)); let n = 0
+    for (let k = 0; k < 60; k++) {
+      const ps = g.players, any = ps[rnd(ps.length)].id, all = [...known], back = all[rnd(all.length)]
+      const what = rnd(20)
+      if (what < 9) g.roll({ a: 1 + rnd(6), b: 1 + rnd(6) })
+      else if (what < 13) g.bank([any])
+      else if (what < 14) g.undo()
+      else if (what < 15) g.leaveFromPhone(any)
+      else if (what < 16) g.removePlayer(any)
+      else if (what < 17) g.addRemotePlayer(back, 'X')
+      else if (what < 18 && ps.length < 8) { const x = `E${e}N${n++}`; known.add(x); g.addRemotePlayer(x, x) }
+      else if (what < 19) g.movePlayer(rnd(ps.length), rnd(ps.length))
+      else g.advanceRound()
+      const at = `evening ${e} step ${k} what ${what}`
+      assert.equal(new Set(g.players.map((p) => p.id)).size, g.players.length, at)
+      if (g.phase === GamePhase.playing && g.roundPhase !== RoundPhase.roundOver) {
+        assert.ok(g.activePlayerIDs.has(g.currentRollerID), at)
+        for (const id of g.activePlayerIDs) assert.ok(g.players.some((p) => p.id === id) && !g.hasBanked(id), at)
+      }
+      if (g.phase === GamePhase.finished) break
+    }
+    g._cancelAutoAdvance()
+  }
+})
