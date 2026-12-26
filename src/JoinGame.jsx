@@ -508,7 +508,9 @@ function LiveGame({ game, me, canBank, banking, bank, roll, enterRoll, enterDoub
   useEffect(() => {
     if (game.phase !== 'playing') return
     const goodSeven = rolledSeven && !game.roundBusted && game.roundPhase !== 'roundOver'
-    if (!goodSeven) return
+    // The next roll takes the card down early. (Clearing the old timer without
+    // this left the card up when someone rolled again within 2.6 seconds.)
+    if (!goodSeven) { setSevenSplash(null); return }
     // Still in the safe phase → plain "good seven". Safe phase just ended on
     // this very roll → combine with the doubles-are-live announcement.
     setSevenSplash(game.inSafePhase ? 'good' : 'goodDoubles')
@@ -529,10 +531,17 @@ function LiveGame({ game, me, canBank, banking, bank, roll, enterRoll, enterDoub
     if (was && !game.inSafePhase && game.phase === 'playing' && !rolledSeven) {
       setDangerSplash(true)
       navigator.vibrate?.(80)
-      const t = setTimeout(() => setDangerSplash(false), 2200)
-      return () => clearTimeout(t)
+    } else if (game.inSafePhase || game.phase !== 'playing') {
+      setDangerSplash(false) // an undo back into the safe rolls, or the game ended
     }
   }, [game.inSafePhase, game.phase]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Its own timer, so nothing that changes in the game can leave the card up.
+  useEffect(() => {
+    if (!dangerSplash) return
+    const t = setTimeout(() => setDangerSplash(false), 2200)
+    return () => clearTimeout(t)
+  }, [dangerSplash])
 
   // Each new round pops a big "ROUND N of M"; the last one is FINAL ROUND —
   // now or never. Keyed on the round so it fires once per round.
